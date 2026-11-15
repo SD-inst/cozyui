@@ -4644,6 +4644,19 @@
                 "id": "3",
                 "type": "text"
             }
+        },
+        "Transcribe": {
+            "api": "api/transcribe.json",
+            "controls": {
+                "audio": {
+                    "id": "4",
+                    "field": "audio"
+                }
+            },
+            "result": {
+                "id": "5",
+                "type": "text"
+            }
         }
     },
     "models": {

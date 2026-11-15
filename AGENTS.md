@@ -159,7 +159,10 @@ The `result` field can be:
 - **Single object:** `{ id: "16", type: "gifs" }`
 - **Array:** `[{ id: "16", type: "gifs" }, { id: "20", type: "images" }]`
 
-`type` values: `"images"`, `"gifs"` (for videos), `"audio"`.
+`type` values: `"images"`, `"gifs"` (for videos), `"audio"`, `"text"` (the
+output of a `PreviewAny` node — read with `useTextResult`, shown by
+`TextResultPanel`; such a tab has no history entry, history is written by the
+media result controls).
 
 ---
 
@@ -368,6 +371,8 @@ All reusable controls are in [`src/components/controls/`](src/components/control
 | `ImageResult` | Display generated image |
 | `VideoResult` | Display generated video |
 | `AudioResult` | Display generated audio |
+| `TextResultPanel` | Collapsible panel with a text result (`useTextResult`) and an optional action on it |
+| `CopyTextButton` | Put a piece of generated text on the clipboard |
 | `SendResultButton` | Send result to another tab |
 | `DownloadImageButton` | Download generated file |
 
@@ -707,7 +712,7 @@ Add a new entry to `public/conf/config.json` under `"tabs"`:
 
 **result field:**
 - Array of `{ id: string, type: string }` objects
-- `type` values: `"images"`, `"audio"`, `"gifs"` (usually for videos, not just GIFs)
+- `type` values: `"images"`, `"audio"`, `"gifs"` (usually for videos, not just GIFs), `"text"` (a `PreviewAny` node, shown by `TextResultPanel`)
 - `id` is the node ID in the API JSON that produces the result
 
 **defaults section:**

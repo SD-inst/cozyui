@@ -398,6 +398,10 @@ const translation = {
         upsampled_prompt_empty: 'No upsampled prompt yet',
         upsampled_prompt_use: 'Use as prompt',
         text_result_empty: 'No text yet',
+        transcription: 'Transcription',
+        copy: 'Copy',
+        copied: 'Copied',
+        copy_failed: 'Copy failed, select the text and copy it manually',
         steps_fixed_note: 'steps are fixed by the model sigmas',
         aspect_follows_input_note:
             'the result keeps the aspect ratio of the edited image, megapixels set its resolution',

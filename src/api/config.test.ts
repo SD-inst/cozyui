@@ -148,3 +148,58 @@ describe('config.json — refmods wiring', () => {
         expect(problems).toEqual([]);
     });
 });
+
+/**
+ * A control naming a node directly (anything but `handle` / `skip`) and a
+ * result entry are applied straight to the workflow when generating, so an id
+ * that no longer exists in the API JSON silently drops that control or leaves
+ * the result panel empty forever. Checked for every tab, including the ones
+ * whose only result is a text preview.
+ */
+describe('config.json — control and result ids resolve in the API', () => {
+    const problems: string[] = [];
+    for (const [tab, tabCfg] of Object.entries(config.tabs)) {
+        if (!tabCfg.api) {
+            continue;
+        }
+        const api = read(`public/${tabCfg.api}`) as Workflow;
+        for (const [name, control] of Object.entries(tabCfg.controls ?? {})) {
+            if (control.id === 'handle' || control.id === 'skip') {
+                continue;
+            }
+            const ids = Array.isArray(control.id)
+                ? (control.id as unknown as string[])
+                : [control.id];
+            for (const id of ids) {
+                if (!id) {
+                    continue;
+                }
+                if (!api[id]) {
+                    problems.push(`${tab}.${name}: id='${id}' is not in the API`);
+                } else if (
+                    control.field &&
+                    api[id].inputs[control.field] === undefined
+                ) {
+                    problems.push(
+                        `${tab}.${name}: node '${id}' has no input '${control.field}'`,
+                    );
+                }
+            }
+        }
+        const results = tabCfg.result;
+        const entries = Array.isArray(results)
+            ? results
+            : results
+              ? [results]
+              : [];
+        for (const r of entries) {
+            if (r.id && !api[r.id]) {
+                problems.push(`${tab}: result.id='${r.id}' is not in the API`);
+            }
+        }
+    }
+
+    it('every direct control id and field, and every result id, exists', () => {
+        expect(problems).toEqual([]);
+    });
+});

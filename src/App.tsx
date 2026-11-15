@@ -51,6 +51,7 @@ import { SDTab } from './components/tabs/t2i/SD';
 import { SDUpscaleTab } from './components/tabs/upscale/SDUpscale';
 import { SongBloomTab } from './components/tabs/audio/SongBloom';
 import { StableAudioTab } from './components/tabs/audio/StableAudio';
+import { TranscribeTab } from './components/tabs/audio/Transcribe';
 import { VibeVoiceTab } from './components/tabs/audio/VibeVoiceTTS';
 import { VibeVoiceDialogTab } from './components/tabs/audio/VibeVoiceTTSDialog';
 import { BreezeSingleSpeakerTab } from './components/tabs/audio/BreezeSingleSpeaker';
@@ -162,6 +163,7 @@ function App() {
                                 {SongBloomTab}
                                 {YuE2Tab}
                                 {YuE2CoverTab}
+                                {TranscribeTab}
                                 {SDUpscaleTab}
                                 {HunyanUpscale}
                                 {ChromaUpscaleTab}

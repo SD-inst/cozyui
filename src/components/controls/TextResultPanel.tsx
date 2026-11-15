@@ -14,18 +14,22 @@ import { useTranslate } from '../../i18n/I18nContext';
  * Collapsible panel under the main result showing a text result of the current
  * tab (`index` picks which entry of the tab's `result` array). `renderAction`
  * gets the loaded text and may return a control acting on it (a "send to
- * field" button); `emptyText` replaces the generic placeholder. Renders nothing
- * while the tab has no such result yet.
+ * field" button); `emptyText` replaces the generic placeholder. `defaultExpanded`
+ * starts the panel open — for a tab whose only result is text, a collapsed
+ * panel hides the whole point of the run. Renders nothing while the tab has no
+ * such result yet.
  */
 export const TextResultPanel = ({
     index = 1,
     title,
     emptyText,
+    defaultExpanded,
     renderAction,
 }: {
     index?: number;
     title: string;
     emptyText?: string;
+    defaultExpanded?: boolean;
     renderAction?: (text: string) => ReactNode;
 }) => {
     const tr = useTranslate();
@@ -36,7 +40,7 @@ export const TextResultPanel = ({
     }
 
     return (
-        <Accordion sx={{ mt: 2 }}>
+        <Accordion sx={{ mt: 2 }} defaultExpanded={defaultExpanded}>
             <AccordionSummary expandIcon={<ExpandMore />} aria-label={title}>
                 <Typography>{title}</Typography>
             </AccordionSummary>
