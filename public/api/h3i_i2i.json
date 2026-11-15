@@ -122,12 +122,13 @@
   },
   "68": {
     "inputs": {
-      "eta": 1,
-      "s_noise": 0.9
+      "s_noise": 1.1,
+      "s_noise_end": 0.9,
+      "noise_clip_std": 0
     },
-    "class_type": "SamplerEulerAncestral",
+    "class_type": "SamplerLCM",
     "_meta": {
-      "title": "Euler Ancestral (eta 1, s_noise 0.9)"
+      "title": "SamplerLCM"
     }
   },
   "69": {
