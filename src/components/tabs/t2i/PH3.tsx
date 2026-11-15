@@ -46,7 +46,7 @@ const Content = () => {
                     name='megapixels'
                     defaultValue={8}
                     min={1}
-                    max={12}
+                    max={16}
                     step={0.1}
                 />
                 {/* The workflow samples on hand-picked sigmas (ManualSigmas),
