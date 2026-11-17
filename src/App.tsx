@@ -56,6 +56,7 @@ import { VibeVoiceTab } from './components/tabs/audio/VibeVoiceTTS';
 import { VibeVoiceDialogTab } from './components/tabs/audio/VibeVoiceTTSDialog';
 import { BreezeSingleSpeakerTab } from './components/tabs/audio/BreezeSingleSpeaker';
 import { BreezeMultiSpeakerTab } from './components/tabs/audio/BreezeMultiSpeaker';
+import { Drama3Tab } from './components/tabs/audio/Drama3';
 import { YuE2Tab } from './components/tabs/audio/YuE2';
 import { YuE2CoverTab } from './components/tabs/audio/YuE2Cover';
 import { VideoInterpolationTab } from './components/tabs/upscale/VideoInterpolation';
@@ -159,6 +160,7 @@ function App() {
                                 {VibeVoiceDialogTab}
                                 {BreezeSingleSpeakerTab}
                                 {BreezeMultiSpeakerTab}
+                                {Drama3Tab}
                                 {ACEStepTab}
                                 {SongBloomTab}
                                 {YuE2Tab}

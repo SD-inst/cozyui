@@ -3915,6 +3915,37 @@
                 "type": "audio"
             }
         },
+        "Drama3": {
+            "api": "api/drama3.json",
+            "controls": {
+                "prompt": {
+                    "id": "6",
+                    "field": "text"
+                },
+                "speakers": {
+                    "id": "handle",
+                    "tts_node_id": "6",
+                    "codec_node_id": "3",
+                    "asr_node_id": "9"
+                },
+                "voice_guidance": {
+                    "id": "6",
+                    "field": "voice_guidance"
+                },
+                "speaker_mode": {
+                    "id": "6",
+                    "field": "speakers"
+                },
+                "seed": {
+                    "id": "15",
+                    "field": "value"
+                }
+            },
+            "result": {
+                "id": "17",
+                "type": "audio"
+            }
+        },
         "Video interpolation": {
             "api": "api/video_interpolation.json",
             "controls": {

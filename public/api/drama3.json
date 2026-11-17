@@ -1,0 +1,115 @@
+{
+  "2": {
+    "inputs": {
+      "model_name": "drama3/drama3_fp8experts_bf16.safetensors",
+      "experts": "in RAM",
+      "expert_cache_gb": 0,
+      "pin_experts": true,
+      "second_gpu": "none",
+      "split_layer": 0
+    },
+    "class_type": "Drama3Loader",
+    "_meta": {
+      "title": "Load Drama 3"
+    }
+  },
+  "3": {
+    "inputs": {
+      "codec_name": "drama3_codec.safetensors"
+    },
+    "class_type": "Drama3CodecLoader",
+    "_meta": {
+      "title": "Load Drama 3 Codec"
+    }
+  },
+  "6": {
+    "inputs": {
+      "text": "Hello! It has been a long day.",
+      "seed": [
+        "15",
+        0
+      ],
+      "temperature": 1,
+      "top_p": 0.9,
+      "top_k": 0,
+      "max_frames": 600,
+      "split_long_text": true,
+      "speakers": "together",
+      "voice_guidance": 0,
+      "model": [
+        "2",
+        0
+      ]
+    },
+    "class_type": "Drama3Generate",
+    "_meta": {
+      "title": "Drama 3 Generate"
+    }
+  },
+  "7": {
+    "inputs": {
+      "shorten_long_pauses": true,
+      "codec": [
+        "3",
+        0
+      ],
+      "codes": [
+        "6",
+        0
+      ]
+    },
+    "class_type": "Drama3Decode",
+    "_meta": {
+      "title": "Drama 3 Decode"
+    }
+  },
+  "9": {
+    "inputs": {
+      "model_name": "qwen3_asr_1.7b_bf16.safetensors"
+    },
+    "class_type": "Qwen3ASRLoader",
+    "_meta": {
+      "title": "Load Qwen3-ASR"
+    }
+  },
+  "15": {
+    "inputs": {
+      "value": 1024
+    },
+    "class_type": "PrimitiveInt",
+    "_meta": {
+      "title": "Seed"
+    }
+  },
+  "16": {
+    "inputs": {
+      "prefix": "drama3_",
+      "suffix": "",
+      "input": [
+        "15",
+        0
+      ]
+    },
+    "class_type": "SomethingToString",
+    "_meta": {
+      "title": "Something To String"
+    }
+  },
+  "17": {
+    "inputs": {
+      "filename_prefix": [
+        "16",
+        0
+      ],
+      "format": "flac",
+      "audio": [
+        "7",
+        0
+      ]
+    },
+    "class_type": "SaveAudioAdvanced",
+    "_meta": {
+      "title": "Save Audio (Advanced)"
+    }
+  }
+}

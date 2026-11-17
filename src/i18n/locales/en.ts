@@ -245,6 +245,17 @@ const translation = {
         reference_audio: 'reference audio',
         reference_text: 'reference text (transcript)',
         voice_instruction: 'instruction (voice design / direction)',
+        character_name: 'character name (for the chat)',
+        drama3_numbering:
+            'The badge is the speaker: badge 1 speaks for <|speaker:0|>, badge 2 for <|speaker:1|>, and so on. A speaker with no clip still speaks, with a voice the model invents.',
+        voice_guidance: 'voice guidance',
+        voice_guidance_tooltip:
+            'Keeps the voices of a dialogue apart when the lines hear each other ("together" or "hearing the line before") and every speaker has a voice. 1.0 is a good value; those takes render about twice as long.',
+        speaker_mode: 'dialogue mode',
+        drama3_mode_line: 'one take per line',
+        drama3_mode_line_before: 'one take per line, hearing the line before',
+        drama3_mode_speaker: 'one take per speaker',
+        drama3_mode_together: 'together',
         pause_between_speakers: 'pause between speakers',
         max_new_tokens: 'max new tokens',
         stitch_reference: 'stitch reference clip',
