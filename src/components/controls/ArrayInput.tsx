@@ -855,23 +855,33 @@ export const ArrayInput = ({
 
         return (
             <Box sx={sx} display='flex' flexDirection='column' gap={1}>
-                <Box
-                    display='flex'
-                    alignItems='center'
-                    justifyContent='space-between'
-                    gap={1}
-                >
-                    {!hideHeading && (
-                        <Typography variant='body1'>
-                            {label ? tr(label) : tr('controls.' + name)}
-                        </Typography>
-                    )}
-                    <ArrayInputResetButton
-                        name={name}
-                        min={min}
-                        onReset={handleReset}
-                    />
-                </Box>
+                {/* The row is only there when it holds something: with
+                    `hideHeading` and the array at its minimum, ArrayInputResetButton
+                    hides itself and an empty row would just push the grid down.
+                    The button carries `ml: auto` rather than relying on
+                    `space-between`, because with no heading it is the row's only
+                    child and would otherwise sit at the left, right under the
+                    number badge of the first compact item. */}
+                {(!hideHeading || value.length > min) && (
+                    <Box
+                        display='flex'
+                        alignItems='center'
+                        justifyContent='space-between'
+                        gap={1}
+                    >
+                        {!hideHeading && (
+                            <Typography variant='body1'>
+                                {label ? tr(label) : tr('controls.' + name)}
+                            </Typography>
+                        )}
+                        <ArrayInputResetButton
+                            name={name}
+                            min={min}
+                            onReset={handleReset}
+                            sx={{ ml: 'auto' }}
+                        />
+                    </Box>
+                )}
                 <SortableList
                     items={fields}
                     onMove={handleMove}
@@ -1231,6 +1241,7 @@ export const ArrayInput = ({
                     name={name}
                     min={min}
                     onReset={handleReset}
+                    sx={{ ml: 'auto' }}
                 />
             </Box>
             <Box width='100%'>
