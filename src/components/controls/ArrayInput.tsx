@@ -1080,6 +1080,13 @@ export const ArrayInput = ({
                             })())}
                         <Box
                             component='form'
+                            // A real form, for the `& > *` spacing only. Without
+                            // this guard, Enter in a dialog field is an implicit
+                            // submission — and a dialog holding a single text
+                            // field (a character name, say) is exactly the case
+                            // the spec says to submit: the browser reloads the
+                            // page with the field in the query string.
+                            onSubmit={(e) => e.preventDefault()}
                             sx={{
                                 width: '100%',
                                 '& > *': { mb: 2 },

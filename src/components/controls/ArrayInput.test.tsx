@@ -155,6 +155,26 @@ describe('ArrayInput compact-mode controls dialog', () => {
         expect(hasRegisteredField(control, 'ref_videos.0.no_audio')).toBe(true);
     });
 
+    it('swallows the implicit form submission of Enter in a dialog field', async () => {
+        render(<Harness />);
+
+        fireEvent.click(screen.getByText('1'));
+
+        await waitFor(() => {
+            expect(hasRegisteredField(control, 'ref_videos.0.trim')).toBe(true);
+        });
+
+        // The dialog wraps its controls in a real <form>, for the `& > *`
+        // spacing only. Enter in such a field is an implicit submission — and
+        // when the dialog holds a single text field (a character name), the
+        // spec tells the browser to submit it, which reloaded the whole page.
+        // The dialog is portaled, so the form is not under the container.
+        const form = document.querySelector('form');
+        expect(form).not.toBeNull();
+        // fireEvent returns false only when the handler prevented the default.
+        expect(fireEvent.submit(form!)).toBe(false);
+    });
+
     it('shows the correct item number in the dialog title', () => {
         render(<Harness />);
 
