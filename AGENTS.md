@@ -64,6 +64,8 @@ ThemeContext
 
 Config is stored in Redux under `s.config`. The `loaded` array tracks initialization state.
 
+**`object_info` is requested once per page load and never on its own afterwards — IMPORTANT.** That query runs with `staleTime: Infinity`, which is what keeps react-query's automatic refreshers — window focus, network reconnect, a remount — from re-requesting it: the ComfyUI container can start on demand, so every one of those background requests is a server the user never asked to wake. `ObjectReloadButton`, rendered next to the model and LoRA selectors, invalidates the query instead, and an invalidation refetches however fresh the cache is — that is the only refresh path. The other two sources are static files and carry the same `staleTime` for the ordinary reason that they never change under a running page.
+
 ### Tab System
 
 Each workflow tab is defined by:
@@ -1200,7 +1202,3 @@ yarn build           # tsc -b && vitest run && vite build
 **A test that renders a component with a missing i18n key fails.** The test polyglot is seeded from the real `en` locale ([`src/testUtils.ts`](src/testUtils.ts)) and records every key no locale defines (`onMissingKey` → `src/i18n/missingKeys.ts`); the setup asserts the set after each test instead of letting node-polyglot's `console.warn` scroll past — vitest owns the console after setup files run, so the hook has to sit on the polyglot. Tests therefore pass **real** translation keys (`label='controls.settings'`), never invented ones.
 
 Test files are colocated with the code as `*.test.ts(x)` under `src/` and are type-checked by `tsc -b` (part of the app project, included by `tsconfig.app.json`). Pure logic lives in `src/utils/*` and `src/api/utils.ts`; keep it free of React so it stays testable without jsdom. Component tests use the `@testing-library/jest-dom` matchers — a test file using them must `import '@testing-library/jest-dom/vitest'` for the types (the runtime setup already loads it via [`src/testSetup.ts`](src/testSetup.ts)).
-
-## Kilo code notes
-
-If the user gives you a path to an image or a document (docx/xlsx etc.), use the read tool to look at it. Despite the tool description you DO have vision support and CAN see images and read documents.

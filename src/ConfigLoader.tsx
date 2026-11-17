@@ -27,6 +27,11 @@ export const ConfigLoader = () => {
         staleTime: Infinity,
     });
     const apiUrl = useApiURL();
+    // Fetched once per page load and never again on its own. A finite
+    // `staleTime` hands the query to react-query's automatic refreshers —
+    // window focus and network reconnect both refetch a stale query — and
+    // every one of those requests is what wakes a ComfyUI that starts on
+    // demand. `ObjectReloadButton` is the only way to refresh it.
     const {
         data: dataObj,
         error: errorObj,
@@ -35,6 +40,7 @@ export const ConfigLoader = () => {
     } = useGet({
         url: buildObjectInfoUrl(apiUrl + '/api/object_info'),
         enabled: isSuccessConfig && !!apiUrl,
+        staleTime: Infinity,
         cache: true,
     });
     const dispatch = useAppDispatch();
