@@ -489,7 +489,7 @@ Top-level `llm` section of `public/conf/config.json` (type `llmConfigType` in `s
 | [`BouncingTextIndicator.tsx`](src/components/chat/BouncingTextIndicator.tsx) | Bouncing-letters status indicator (single component, `text` prop): CONNECTING — between request and first stream chunk; THINKING — while reasoning streams. One-shot auto-scroll to itself, see "Auto-Scroll" below |
 | [`ChatMessage.tsx`](src/components/chat/ChatMessage.tsx) | Single message: text (`pre-wrap`) + wrapping media row (image thumbs and compact videos — 100px, no controls, click to play/pause) |
 | [`prompts/*.ts`](src/components/chat/prompts/) | System prompts per mode: `minimaxH3T2V.ts`, `minimaxH3I2V.ts`, `minimaxH3R2V.ts` |
-| [`useOpenAIChat.ts`](src/hooks/useOpenAIChat.ts) | Chat state, streaming, `sendMessage(content, context?, media?)`, per-tab IndexedDB persistence (`db.chatLogs`) |
+| [`useOpenAIChat.ts`](src/hooks/useOpenAIChat.ts) | Chat state, streaming, `sendMessage(content, context?, media?)` (which imports the system prompt it sends — see "Chat system prompts are lazy chunks"), per-tab IndexedDB persistence (`db.chatLogs`) |
 | [`useMessageProcessor.ts`](src/hooks/useMessageProcessor.ts) | `processUserMessage(text, media?)` → message with processed media parts |
 | [`useImageProcessor.ts`](src/hooks/useImageProcessor.ts) | `processImage` (fetch → JPEG → `image_url` base64), `processVideo` (fetch → `input_video` base64) |
 | [`useImageURL.ts`](src/hooks/useImageURL.ts) | `useImageURLs` — filenames → `/api/view` URLs (a `noCache` token kept per file, see "Result Handling") |
@@ -506,7 +506,7 @@ export type mediaFieldType = {
 <ChatComponent
     promptFieldName='prompt'   // Form field that receives the generated prompt
     mediaFields={[...]}        // Optional — files attached to the first message
-    systemPrompt={...}         // System message
+    systemPrompt={...}         // System prompt — imported when a generation starts
     transformFirstMessage={fn} // Optional — rewrite of the first user message
 />
 ```
@@ -553,15 +553,18 @@ Images use the standard format: `{ "type": "image_url", "image_url": { "url": "d
 
 Every module in [`src/components/chat/prompts/`](src/components/chat/prompts/) is a big template-text file (~2–29 KB each). They are **never imported statically** — each must be loaded via `import()` so Vite/Rollup splits it into its own chunk and the main bundle stays lean.
 
-- In the consuming component, define a **stable module-level loader constant** (stable identity matters: `ChatComponent` passes it to `useLazyPrompt`, which re-fetches whenever the function identity changes):
+Splitting the file off is only half of it: `WorkflowTabs` renders **every** tab's content at startup (inactive tabs are hidden, not unmounted), so a chat that resolves its prompt on mount downloads that prompt the moment the app opens, and the chunk boundary buys nothing. Resolution is therefore deferred to the moment the prompt gets spent — `useOpenAIChat.sendMessage`, right before the request is built.
+
+- In the consuming component, define a **stable module-level loader constant** (stable identity matters: the memo is keyed by the loader's identity, so an inline arrow re-imports on every generation):
   ```tsx
   const animaSystemPrompt = () =>
       import('../../chat/prompts/anima').then((m) => m.animaSystemPrompt);
 
   <ChatComponent systemPrompt={animaSystemPrompt} />
   ```
-- `ChatComponent.systemPrompt` and `chatModeType.systemPrompt` accept `lazyPromptType` (`string | (() => Promise<string>)`) from [`useLazyPrompt`](src/hooks/useLazyPrompt.ts). In `useOpenAIChat`, the system message is a live parameter: while the prompt is unresolved the chat starts with no system message, and once it resolves the sync effect inserts/updates it at the front — including restored chats persisted without one.
-- Multi-mode chats (YuE2): put the loader in each mode; only the active mode's prompt is fetched.
+- `ChatComponent.systemPrompt` and `chatModeType.systemPrompt` accept `lazyPromptType` (`string | (() => Promise<string>)`) from [`src/utils/lazyPrompt.ts`](src/utils/lazyPrompt.ts). `resolveLazyPrompt` there does the importing and **memoizes the resolved text per loader**, so a second generation — on any tab, after any remount — never goes through the loader again. A rejection is dropped from the cache rather than kept, so one failed chunk fetch (the app offline, or a stale index naming hashed chunks a redeploy removed) does not poison the loader for the session.
+- The system prompt is **never part of `messages`**: `sendMessage` composes it into the request only. The chat state, and the `db.chatLogs` record it persists, stay free of a prompt that can run to tens of kilobytes; switching a multi-mode chat needs no rewrite of the stored conversation; and a system message a log picked up from an older build is stripped and replaced by the live one at send time.
+- Multi-mode chats (YuE2): put the loader in each mode; only the mode active when the user sends is imported.
 - One-shot LLM calls outside `ChatComponent` (e.g. `convertWithLLM` in `MossLayoutEditor`) `await import()` the prompt inline at the call site.
 - When adding a new prompt module, follow the same pattern — a static `import { … } from '…/prompts/…'` anywhere regrows the main chunk.
 

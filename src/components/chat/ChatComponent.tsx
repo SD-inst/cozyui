@@ -23,7 +23,7 @@ import {
 } from '@mui/material';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FormProvider, useForm, useFormContext } from 'react-hook-form';
-import { lazyPromptType, useLazyPrompt } from '../../hooks/useLazyPrompt';
+import { lazyPromptType } from '../../utils/lazyPrompt';
 import { useImageURLs, useModThumbURLs } from '../../hooks/useImageURL';
 import { useRefModMeta } from '../../hooks/useRefMods';
 import { ImagePart, MediaRef, useOpenAIChat } from '../../hooks/useOpenAIChat';
@@ -65,6 +65,7 @@ export type mediaFieldType = {
 export type chatModeType = {
     id: string;
     label: string;
+    /** Imported when this mode starts a generation — see `lazyPromptType`. */
     systemPrompt: lazyPromptType;
     /** Build the first user message (e.g. inject the current field values). */
     transformFirstMessage?: (text: string) => string;
@@ -85,6 +86,7 @@ export const ChatComponent = ({
 }: {
     promptFieldName?: string;
     mediaFields?: mediaFieldType[];
+    /** The system prompt, imported when a generation starts — see `lazyPromptType`. */
     systemPrompt?: lazyPromptType;
     transformFirstMessage?: (text: string) => string;
     /** Rewrite an assistant message before it is written to the prompt field (e.g. compile a draft). May be async. */
@@ -117,17 +119,11 @@ export const ChatComponent = ({
     const currentMode = hasModes
         ? modes!.find((m) => m.id === mode) ?? modes![0]
         : undefined;
-    const modePromptLoader = currentMode?.systemPrompt;
-    const resolvedModePrompt = useLazyPrompt(modePromptLoader);
-    const resolvedSystemPrompt = useLazyPrompt(
-        hasModes ? undefined : systemPrompt,
-    );
-    // A string `systemPrompt` resolves synchronously inside the hook; the raw
-    // value is only used when it is a plain string, never a loader.
-    const effectiveSystemPrompt: string | undefined =
-        resolvedModePrompt ??
-        resolvedSystemPrompt ??
-        (typeof systemPrompt === 'string' ? systemPrompt : undefined);
+    // Which prompt to use is decided here; importing it is left to the chat
+    // hook, which does so when a generation starts.
+    const systemPromptLoader = hasModes
+        ? currentMode?.systemPrompt
+        : systemPrompt;
     const effectiveTransform =
         currentMode?.transformFirstMessage ?? transformFirstMessage;
     const allMediaFields = mediaFields ?? [];
@@ -205,17 +201,7 @@ export const ChatComponent = ({
         isGenerating,
         isThinking,
         isConnecting,
-    } = useOpenAIChat({
-        initialMessages:
-            effectiveSystemPrompt === undefined
-                ? []
-                : [
-                      {
-                          role: 'system',
-                          content: effectiveSystemPrompt,
-                      },
-                  ],
-    });
+    } = useOpenAIChat({ systemPrompt: systemPromptLoader });
 
     const scrollChatToBottom = useCallback(() => {
         const el = messagesBoxRef.current;

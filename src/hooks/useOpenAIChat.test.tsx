@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { useOpenAIChat, OpenAIMessage } from './useOpenAIChat';
+import { useOpenAIChat } from './useOpenAIChat';
 
 const mockLLMConfig = {
     baseURL: 'https://api.test/v1',
@@ -42,12 +41,19 @@ vi.mock('../redux/hooks', () => ({
     useAppDispatch: () => () => {},
 }));
 
+// What the per-tab log holds when the hook reads it. Only ever a serialized
+// array; a test sets it to stand in for a chat restored from an older build.
+let storedChat: string | null = null;
+
 vi.mock('../components/history/db', () => ({
     db: {
         chatLogs: {
             where: () => ({
                 delete: () => Promise.resolve(),
-                first: () => Promise.resolve(null),
+                first: () =>
+                    Promise.resolve(
+                        storedChat ? { messages: storedChat } : null,
+                    ),
             }),
             put: () => Promise.resolve(),
         },
@@ -55,11 +61,11 @@ vi.mock('../components/history/db', () => ({
 }));
 
 const Harness = ({
-    initialMessages = [],
+    systemPrompt,
 }: {
-    initialMessages?: OpenAIMessage[];
+    systemPrompt?: string | (() => Promise<string>);
 }) => {
-    const chat = useOpenAIChat({ initialMessages });
+    const chat = useOpenAIChat({ systemPrompt });
     return (
         <div>
             <div data-testid="isComplete">{String(chat.isComplete)}</div>
@@ -67,6 +73,7 @@ const Harness = ({
             <div data-testid="isConnecting">{String(chat.isConnecting)}</div>
             <div data-testid="isThinking">{String(chat.isThinking)}</div>
             <div data-testid="msgCount">{chat.messages.length}</div>
+            <div data-testid="error">{chat.error?.message ?? ''}</div>
             <button
                 data-testid="send"
                 onClick={() => chat.sendMessage('hello world')}
@@ -83,9 +90,35 @@ const Harness = ({
     );
 };
 
+/** A successful non-streaming completion, with the request it was sent with. */
+type fetchStub = (
+    url: string,
+    init?: RequestInit,
+) => Promise<{ ok: boolean; json: () => Promise<unknown> }>;
+
+const stubCompletion = (content = 'Hi there!') => {
+    const fetchMock = vi.fn<fetchStub>();
+    fetchMock.mockImplementation(async () => ({
+        ok: true,
+        json: () => Promise.resolve({ choices: [{ message: { content } }] }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+};
+
+/** The `messages` array of the nth request the hook sent. */
+const sentMessages = (fetchMock: ReturnType<typeof stubCompletion>, n = 0) => {
+    const body = fetchMock.mock.calls[n]?.[1]?.body;
+    if (typeof body !== 'string') {
+        throw new Error('the chat sent the API no request body');
+    }
+    return JSON.parse(body).messages;
+};
+
 describe('useOpenAIChat state machine', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        storedChat = null;
     });
 
     it('initial state: not generating, not connecting, not complete', () => {
@@ -95,50 +128,127 @@ describe('useOpenAIChat state machine', () => {
         expect(screen.getByTestId('isComplete')).toHaveTextContent('false');
     });
 
-    it('initial messages are present', () => {
-        render(
-            <Harness
-                initialMessages={[
-                    { role: 'system', content: 'You are helpful.' },
-                ]}
-            />,
-        );
-        expect(screen.getByTestId('msgCount')).toHaveTextContent('1');
+    it('imports the system prompt when a generation starts, not on mount', async () => {
+        const loader = vi.fn(() => Promise.resolve('You are helpful.'));
+        const fetchMock = stubCompletion();
+
+        render(<Harness systemPrompt={loader} />);
+        // Every prompt module is a chunk of its own; mounting a tab — which
+        // happens for all of them at startup — must not fetch any of them.
+        expect(loader).not.toHaveBeenCalled();
+
+        screen.getByTestId('send').click();
+        await waitFor(() => {
+            expect(screen.getByTestId('isComplete')).toHaveTextContent('true');
+        });
+
+        expect(loader).toHaveBeenCalledTimes(1);
+        expect(sentMessages(fetchMock)).toEqual([
+            { role: 'system', content: 'You are helpful.' },
+            { role: 'user', content: 'hello world' },
+        ]);
     });
 
-    it('a system prompt resolved after mount is inserted at the front', async () => {
-        const HarnessLazy = () => {
-            const [prompt, setPrompt] = useState<string | undefined>();
-            useEffect(() => {
-                Promise.resolve('Lazy prompt').then(setPrompt);
-            }, []);
-            return (
-                <Harness
-                    initialMessages={
-                        prompt === undefined
-                            ? []
-                            : [{ role: 'system', content: prompt }]
-                    }
-                />
-            );
-        };
-        render(<HarnessLazy />);
+    it('keeps the system prompt out of the chat, so the log does not store it', async () => {
+        stubCompletion();
+        render(
+            <Harness systemPrompt={() => Promise.resolve('You are helpful.')} />,
+        );
+
+        screen.getByTestId('send').click();
         await waitFor(() => {
-            expect(screen.getByTestId('msgCount')).toHaveTextContent('1');
+            expect(screen.getByTestId('isComplete')).toHaveTextContent('true');
+        });
+        // User + assistant only: the prompt exists solely in the request.
+        expect(screen.getByTestId('msgCount')).toHaveTextContent('2');
+    });
+
+    it('reuses the imported prompt for the next generation', async () => {
+        const loader = vi.fn(() => Promise.resolve('You are helpful.'));
+        const fetchMock = stubCompletion();
+
+        render(<Harness systemPrompt={loader} />);
+        screen.getByTestId('send').click();
+        await waitFor(() => {
+            expect(screen.getByTestId('isComplete')).toHaveTextContent('true');
+        });
+        screen.getByTestId('send').click();
+        await waitFor(() => {
+            expect(sentMessages(fetchMock, 1)).toHaveLength(4);
+        });
+
+        expect(loader).toHaveBeenCalledTimes(1);
+        expect(sentMessages(fetchMock, 1)[0]).toEqual({
+            role: 'system',
+            content: 'You are helpful.',
+        });
+    });
+
+    it('replaces the system message of a chat stored by an older build', async () => {
+        storedChat = JSON.stringify([
+            { role: 'system', content: 'An outdated prompt' },
+            { role: 'user', content: 'earlier' },
+        ]);
+        const fetchMock = stubCompletion();
+
+        render(
+            <Harness
+                systemPrompt={() => Promise.resolve('The live prompt')}
+            />,
+        );
+        await waitFor(() => {
+            expect(screen.getByTestId('msgCount')).toHaveTextContent('2');
+        });
+
+        screen.getByTestId('send').click();
+        await waitFor(() => {
+            expect(screen.getByTestId('isComplete')).toHaveTextContent('true');
+        });
+        expect(sentMessages(fetchMock)).toEqual([
+            { role: 'system', content: 'The live prompt' },
+            { role: 'user', content: 'earlier' },
+            { role: 'user', content: 'hello world' },
+        ]);
+    });
+
+    it('reports a prompt that fails to import, and imports it on the next try', async () => {
+        let offline = true;
+        const loader = vi.fn(() =>
+            offline
+                ? Promise.reject(new Error('Failed to fetch chunk'))
+                : Promise.resolve('You are helpful.'),
+        );
+        const fetchMock = stubCompletion();
+
+        render(<Harness systemPrompt={loader} />);
+        screen.getByTestId('send').click();
+        await waitFor(() => {
+            expect(screen.getByTestId('isGenerating')).toHaveTextContent(
+                'false',
+            );
+        });
+        expect(screen.getByTestId('isComplete')).toHaveTextContent('false');
+        expect(screen.getByTestId('error')).toHaveTextContent(
+            'Failed to fetch chunk',
+        );
+        // Nothing was sent to the API, and nothing was cached: the next
+        // generation gets to import the prompt for real.
+        expect(fetchMock).not.toHaveBeenCalled();
+
+        offline = false;
+        screen.getByTestId('send').click();
+        await waitFor(() => {
+            expect(screen.getByTestId('isComplete')).toHaveTextContent('true');
+        });
+        expect(loader).toHaveBeenCalledTimes(2);
+        expect(sentMessages(fetchMock)[0]).toEqual({
+            role: 'system',
+            content: 'You are helpful.',
         });
     });
 
     it('sendMessage sets isConnecting and isGenerating to true, completes on success', async () => {
-        const fetchMock = vi.fn(() =>
-            Promise.resolve({
-                ok: true,
-                json: () =>
-                    Promise.resolve({
-                        choices: [{ message: { content: 'Hi there!' } }],
-                    }),
-            }),
-        );
-        vi.stubGlobal('fetch', fetchMock);
+        const fetchMock = stubCompletion();
 
         render(<Harness />);
         screen.getByTestId('send').click();

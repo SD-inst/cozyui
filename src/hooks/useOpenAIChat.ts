@@ -6,6 +6,7 @@ import { useLLMConfig } from './useLLMConfig';
 import { db } from '../components/history/db';
 import { useTabName } from '../components/contexts/TabContext';
 import { useAppSelector } from '../redux/hooks';
+import { lazyPromptType, resolveLazyPrompt } from '../utils/lazyPrompt';
 
 export interface ImagePart {
     type: 'text' | 'image_url' | 'input_video' | 'input_audio';
@@ -34,7 +35,12 @@ export interface OpenAIMessage {
 }
 
 export interface UseOpenAIChatOptions {
-    initialMessages?: OpenAIMessage[];
+    /**
+     * The system prompt, imported when a generation starts rather than on
+     * mount. It never enters `messages`: the chat state and the log it
+     * persists stay free of a prompt that can be tens of kilobytes.
+     */
+    systemPrompt?: lazyPromptType;
     onError?: (error: Error) => void;
     id?: string;
 }
@@ -57,14 +63,13 @@ export interface UseOpenAIChatReturn {
 }
 
 export function useOpenAIChat({
-    initialMessages = [],
+    systemPrompt,
     onError,
     id = 'main',
 }: UseOpenAIChatOptions): UseOpenAIChatReturn {
     const llmConfig = useLLMConfig();
 
-    const [messagesState, setMessagesState] =
-        useState<OpenAIMessage[]>(initialMessages);
+    const [messagesState, setMessagesState] = useState<OpenAIMessage[]>([]);
     const [isComplete, setIsComplete] = useState(false);
     const [isGenerating, setIsGenerating] = useState(false);
     const [isThinking, setIsThinking] = useState(false);
@@ -80,16 +85,12 @@ export function useOpenAIChat({
     // record is the single source of truth — resetting deletes it, restoring a
     // session writes it back, and in both cases we just re-read and follow.
     const nonce = useAppSelector((s) => s.chat.nonce[tab] ?? 0);
-    // Latest-ref for `initialMessages` so the load effect's identity stays stable
-    // across system-prompt (mode) changes — we only want to re-load on nonce bumps.
-    const initialMessagesRef = useRef(initialMessages);
-    initialMessagesRef.current = initialMessages;
     const reset = useCallback(() => {
-        setMessagesState(initialMessages);
+        setMessagesState([]);
         setIsComplete(false);
         setError(null);
         db.chatLogs.where({ tab, id }).delete();
-    }, [id, initialMessages, tab]);
+    }, [id, tab]);
 
     const resetTo = useCallback((upToIndex: number) => {
         setMessagesState((prev) => prev.slice(0, upToIndex));
@@ -130,7 +131,7 @@ export function useOpenAIChat({
                     setMessagesState(messages);
                     setIsComplete(true);
                 } else if (!isFirstLoad) {
-                    setMessagesState(initialMessagesRef.current);
+                    setMessagesState([]);
                     setIsComplete(false);
                     setError(null);
                 }
@@ -152,35 +153,6 @@ export function useOpenAIChat({
         }
     }, [id, isComplete, messagesState, tab]);
 
-    // The system prompt is a live parameter: keep the system message in sync
-    // with the current `initialMessages` system content so it always reflects
-    // the current mode (e.g. image vs video), even after load or a mid-session
-    // change. A lazily loaded prompt arrives after mount, so if the list has
-    // no system message yet (empty initial state or a restored chat without
-    // one), insert it at the front.
-    const systemContent = initialMessages.find(
-        (m) => m.role === 'system',
-    )?.content;
-    useEffect(() => {
-        if (typeof systemContent !== 'string') {
-            return;
-        }
-        setMessagesState((prev) => {
-            if (!prev.some((m) => m.role === 'system')) {
-                return [{ role: 'system', content: systemContent }, ...prev];
-            }
-            return prev.some(
-                (m) => m.role === 'system' && m.content !== systemContent,
-            )
-                ? prev.map((m) =>
-                        m.role === 'system'
-                            ? { ...m, content: systemContent }
-                            : m,
-                    )
-                : prev;
-        });
-    }, [systemContent, messagesState]);
-
     const sendMessage = useCallback(
         async (
             content: string | OpenAIMessage,
@@ -201,9 +173,15 @@ export function useOpenAIChat({
                     ? await processUserMessage(content, media)
                     : content;
             let assistantContent = '';
-            const finalContext = context ?? messagesState;
+            // The chat is only the conversation: a system message a log picked
+            // up from an older build is dropped here, and the live prompt is
+            // put in front of the request below — so switching the chat mode
+            // never has to rewrite what is stored.
+            const history = (context ?? messagesState).filter(
+                (m) => m.role !== 'system',
+            );
             setMessagesState(() => [
-                ...finalContext,
+                ...history,
                 userMessage,
                 {
                     role: 'assistant',
@@ -217,6 +195,19 @@ export function useOpenAIChat({
             setError(null);
 
             try {
+                // The prompt chunk is fetched here, at the one moment it is
+                // needed, and only the first time: `resolveLazyPrompt` keeps
+                // the text for the rest of the session. Connecting is already
+                // showing, so a first generation over a slow link still reads
+                // as waiting rather than as a dead button.
+                const systemPromptText = await resolveLazyPrompt(systemPrompt);
+                const finalContext =
+                    systemPromptText === undefined
+                        ? history
+                        : [
+                              { role: 'system', content: systemPromptText },
+                              ...history,
+                          ];
                 const response = await fetch(`${baseURL}/chat/completions`, {
                     method: 'POST',
                     headers: {
@@ -331,7 +322,14 @@ export function useOpenAIChat({
                 abortControllerRef.current = null;
             }
         },
-        [messagesState, llmConfig, onError, stream, processUserMessage],
+        [
+            messagesState,
+            llmConfig,
+            onError,
+            stream,
+            processUserMessage,
+            systemPrompt,
+        ],
     );
 
     useEffect(() => {
