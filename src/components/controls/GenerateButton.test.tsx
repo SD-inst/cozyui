@@ -5,6 +5,8 @@ import { configureStore } from '@reduxjs/toolkit';
 import { FormProvider, useForm } from 'react-hook-form';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import toast from 'react-hot-toast';
+import { GenerationError } from '../../api/errors';
 import { GenerateButton } from './GenerateButton';
 import { TabContext, TabContextValueType } from '../contexts/TabContext';
 import { db } from '../history/db';
@@ -101,6 +103,7 @@ const renderButton = (
     storeOverrides: any = {},
     requiredControls?: string | readonly string[],
     extraControls?: Record<string, any>,
+    handlers: TabContextValueType['handlers'] = {},
 ) => {
     const store = makeStore(storeOverrides, extraControls);
 
@@ -109,7 +112,7 @@ const renderButton = (
         const ctx: TabContextValueType = {
             tab_name: 'T2V',
             api: 'T2V',
-            handlers: {},
+            handlers,
             setValue: () => {},
             handleCtrlEnter: () => {},
         };
@@ -215,6 +218,36 @@ describe('GenerateButton pipeline', () => {
         const body = JSON.parse(promptCall![1].body);
         expect(body.prompt['1'].inputs.prompt).toBe('hello');
         expect(body.prompt['1'].inputs.steps).toBe(5);
+    });
+
+    it('stops the run with a translated sentence when a handler says why', async () => {
+        const error = vi
+            .spyOn(toast, 'error')
+            .mockImplementation(() => 'toast-id');
+        renderButton(
+            { prompt: 'hello', steps: 5, anchors: true },
+            {},
+            undefined,
+            { anchors: { id: 'handle', order: 1 } },
+            {
+                anchors: () => {
+                    throw new GenerationError('anchor_overlap', {
+                        a: '0-55',
+                        b: '34-72',
+                    });
+                },
+            },
+        );
+        fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
+
+        await waitFor(() => expect(error).toHaveBeenCalled());
+        // The check's own message, not the generic handler-failure text.
+        expect(error.mock.calls[0][0]).toContain('Latent anchors collide');
+        expect(error.mock.calls[0][0]).toContain('0-55');
+        expect(
+            mockFetch.mock.calls.some((c: any) => c[0].includes('/api/prompt')),
+        ).toBe(false);
+        error.mockRestore();
     });
 
     it('re-uploads a file the server lost and sends the new name', async () => {

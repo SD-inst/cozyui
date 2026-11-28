@@ -5,6 +5,7 @@ import {
     anchorFrameOf,
     anchorSourceRef,
     applyPass1LatentAnchors,
+    assertAnchorPlan,
     buildAnchorFitChain,
     collectLatentEntries,
     computeAnchorPlan,
@@ -179,6 +180,12 @@ export const keyframeHandler = (
         }
     });
     const plan = computeAnchorPlan(values?.length ?? 5, planEntries);
+    // Before any node is inserted: overlapping anchors would silently let the
+    // later replacement win over the earlier one, and a fully covered clip has
+    // nothing left to generate.
+    if (plan) {
+        assertAnchorPlan(plan);
+    }
 
     let fits: Map<TAnchorRegion, NodeRef> | undefined;
     let sources: Map<TAnchorRegion, NodeRef> | undefined;

@@ -1,3 +1,4 @@
+import { GenerationError } from '../../api/errors';
 import { NodeRef, Workflow } from '../../api/graph';
 import { insertGraph } from '../../api/utils';
 import { controlType } from '../../redux/config';
@@ -61,21 +62,21 @@ export type TAnchorRegion = {
     /** Number of latent slots replaced. */
     slotLen: number;
     /** Anchor clip length in frames, always 17m+5 for videos (shared by the
-     *  AddGuide and the latent splice, padded to exactly this many frames). */
+     *  AddGuide and the latent splice, cut to exactly this many frames). */
     fitFrames: number;
     /** Frame index handed to MiniMaxH3AddGuide: snapped to a 17-frame chunk
      *  boundary (end-aligned for flush regions) — matching the trained grid;
      *  core AddGuide accepts any index, which is what produced the flashes
      *  and the clip duplication when the two mechanisms disagreed. */
     guideFrameIndex: number;
-    /** The region runs flush to the last latent slot (end anchor). */
+    /** The region runs flush to the last latent slot (end anchor). It also
+     *  decides which end of the reference row supplies the clip: tail for a
+     *  flush region, head otherwise. */
     flush: boolean;
-    /** Interior video regions encode the first 17m fit frames plus a 5-frame
-     *  junk pad and cut the pad slots off after encoding. */
-    padJunk: boolean;
     /** First pixel frame covered (audio window computation). */
     frameStart: number;
-    /** Pixel frames covered. */
+    /** Pixel frames covered — always equal to `fitFrames`, so the number the
+     *  user sized is the number that gets frozen. */
     frameCover: number;
     /** Audio latent slots to freeze ([a0, a1)), null for single images. */
     audio: [number, number] | null;
@@ -201,7 +202,6 @@ export const computeAnchorPlan = (
                 fitFrames: 1,
                 guideFrameIndex: positionFrames,
                 flush: false,
-                padJunk: false,
                 frameStart: 0,
                 frameCover: 1,
                 audio: null,
@@ -209,53 +209,32 @@ export const computeAnchorPlan = (
             return;
         }
 
-        const trimFrames = entry.trim > 0 ? entry.trim : CHUNK;
-        const chunkCount = Math.min(
-            m,
-            Math.max(1, Math.round(trimFrames / CHUNK)),
-        );
-        const chunkIndex = Math.round(positionFrames / CHUNK);
         const fitFrames = anchorFitFrames(entry.trim, m);
-        const k = Math.min(chunkIndex, m - chunkCount);
-        // A clip that ends ON the last frame runs flush as well: its own
-        // trailing 5-frame chunk then is the video's trailing chunk, so the
-        // region reaches the final latent slot. A strict `>` here leaves that
-        // chunk (5 frames, 2 slots) generated after an anchor the user asked
-        // to run to the very end — the seam then has free frames in it.
-        const flush = positionFrames + CHUNK * chunkCount + 5 >= frames;
+        // One region shape everywhere — at either end or in the middle. A
+        // 17m+5 clip encodes to 5m+2 slots, and because FRAME_PER_TOKEN opens
+        // every chunk with a 1-frame slot, those slots cover 17m+5 frames from
+        // any chunk boundary. So the frozen span is always the clip the user
+        // sized, and nothing has to be padded in or cut off to satisfy the
+        // phase — which is what made the two ends disagree by five frames.
+        const chunkCount = (fitFrames - 5) / CHUNK;
+        const chunkIndex = Math.round(positionFrames / CHUNK);
+        // A span that reaches the final frame runs flush to the last slot: its
+        // own trailing 5-frame chunk is then the video's trailing chunk.
+        const flush = positionFrames + fitFrames >= frames;
+        const k = flush ? m - chunkCount : Math.min(chunkIndex, m - chunkCount);
 
-        let region: TAnchorRegion;
-        if (flush) {
-            // The clip's own trailing 5-frame chunk == the video's trailing
-            // chunk, so the region runs flush to the last slot.
-            region = {
-                kind: 'video',
-                index: entry.index,
-                slotStart: CHUNK_SLOTS * (m - chunkCount),
-                slotLen: CHUNK_SLOTS * chunkCount + 2,
-                fitFrames,
-                guideFrameIndex: CHUNK * (m - chunkCount),
-                flush: true,
-                padJunk: false,
-                frameStart: CHUNK * (m - chunkCount),
-                frameCover: CHUNK * chunkCount + 5,
-                audio: null,
-            };
-        } else {
-            region = {
-                kind: 'video',
-                index: entry.index,
-                slotStart: CHUNK_SLOTS * k,
-                slotLen: CHUNK_SLOTS * chunkCount,
-                fitFrames,
-                guideFrameIndex: CHUNK * k,
-                flush: false,
-                padJunk: true,
-                frameStart: CHUNK * k,
-                frameCover: CHUNK * chunkCount,
-                audio: null,
-            };
-        }
+        const region: TAnchorRegion = {
+            kind: 'video',
+            index: entry.index,
+            slotStart: CHUNK_SLOTS * k,
+            slotLen: CHUNK_SLOTS * chunkCount + 2,
+            fitFrames,
+            guideFrameIndex: CHUNK * k,
+            flush,
+            frameStart: CHUNK * k,
+            frameCover: fitFrames,
+            audio: null,
+        };
         const a0 = Math.round(region.frameStart * AUDIO_VAE_RATIO);
         // The audio VAE quantizes to ceil(L·40/s) slots (800-sample hop at
         // 32 kHz); the window matches the frozen video span and is filled
@@ -270,6 +249,55 @@ export const computeAnchorPlan = (
     });
 
     return { frames, slots, audioSlots, regions };
+};
+
+/** Why a set of anchor regions should not be rendered at all. */
+export type TAnchorProblem = {
+    key: 'anchor_overlap' | 'anchor_no_room';
+    params: Record<string, string | number>;
+};
+
+const anchorSpan = (region: TAnchorRegion): string =>
+    `${region.guideFrameIndex}-${region.guideFrameIndex + region.frameCover - 1}`;
+
+/**
+ * Refuses a layout that would spend the render and quietly produce nothing
+ * useful: anchors that overlap, or sit so close that no slot is left between
+ * them to generate, and anchors that cover the whole clip.
+ *
+ * Positions are snapped to chunk boundaries and clamped to the clip, so two
+ * anchors the user spread apart can end up sharing slots — and the later
+ * replacement would simply win over the earlier one. Checking the plan rather
+ * than the graph keeps the message about frames, which is what the UI shows.
+ */
+export const anchorPlanProblem = (
+    plan: TAnchorPlan,
+): TAnchorProblem | undefined => {
+    const sorted = [...plan.regions].sort((a, b) => a.slotStart - b.slotStart);
+    let free = plan.slots;
+    let previous: TAnchorRegion | undefined;
+    for (const region of sorted) {
+        if (previous && region.slotStart <= previous.slotStart + previous.slotLen) {
+            return {
+                key: 'anchor_overlap',
+                params: { a: anchorSpan(previous), b: anchorSpan(region) },
+            };
+        }
+        free -= region.slotLen;
+        previous = region;
+    }
+    if (free < 1) {
+        return { key: 'anchor_no_room', params: { frames: plan.frames } };
+    }
+    return undefined;
+};
+
+/** Stops the generation with the layout problem, if the plan has one. */
+export const assertAnchorPlan = (plan: TAnchorPlan): void => {
+    const problem = anchorPlanProblem(plan);
+    if (problem) {
+        throw new GenerationError(problem.key, problem.params);
+    }
 };
 
 /** Reads the anchor position in frames (`keyframe_frame`), falling back to
@@ -570,40 +598,10 @@ export const buildAnchorReplaceChain = (
         const graph: Workflow = {};
         let framesOut: NodeRef;
         if (region.kind === 'video') {
-            if (region.padJunk) {
-                // Interior regions freeze 17m frames at chunk boundaries:
-                // encode the first fitFrames-5 fit frames plus 5 junk pad
-                // frames (the pad's slots are cut off after encoding).
-                graph[':cutin'] = {
-                    inputs: {
-                        batch_index: 0,
-                        length: region.fitFrames - 5,
-                        image: fit,
-                    },
-                    class_type: 'ImageFromBatch',
-                    _meta: { title: 'Anchor Clip Head' },
-                };
-                graph[':pad'] = {
-                    inputs: {
-                        batch_index: 0,
-                        length: 5,
-                        image: fit,
-                    },
-                    class_type: 'ImageFromBatch',
-                    _meta: { title: 'Junk Pad Frames' },
-                };
-                graph[':padded'] = {
-                    inputs: {
-                        image1: [':cutin', 0],
-                        image2: [':pad', 0],
-                    },
-                    class_type: 'ImageBatch',
-                    _meta: { title: 'Pad Anchor Clip' },
-                };
-                framesOut = [':padded', 0];
-            } else {
-                framesOut = fit;
-            }
+            // The fitted clip is exactly what the region freezes: a 17m+5 clip
+            // encodes to the 5m+2 slots the region occupies, at any chunk
+            // boundary, so the frames go in as they are.
+            framesOut = fit;
         } else {
             graph[':first'] = {
                 inputs: { batch_index: 0, length: 1, image: fit },
@@ -629,24 +627,10 @@ export const buildAnchorReplaceChain = (
             class_type: 'VAEEncode',
             _meta: { title: 'Encode Anchor Clip' },
         };
-        let encoded: NodeRef = [':encode', 0];
-        if (region.padJunk) {
-            graph[':cut'] = {
-                inputs: {
-                    samples: encoded,
-                    dim: 't',
-                    index: 0,
-                    amount: region.slotLen,
-                },
-                class_type: 'LatentCut',
-                _meta: { title: 'Cut Junk Slots' },
-            };
-            encoded = [':cut', 0];
-        }
         graph[':replace'] = {
             inputs: {
                 destination: current,
-                source: encoded,
+                source: [':encode', 0],
                 index: region.slotStart,
             },
             class_type: 'ReplaceVideoLatentFrames',

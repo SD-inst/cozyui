@@ -4,6 +4,7 @@ import {
     anchorFitFrames,
     anchorLayoutFor,
     anchorLengthInfo,
+    anchorPlanProblem,
     applyPass1LatentAnchors,
     collectLatentEntries,
     computeAnchorPlan,
@@ -15,7 +16,7 @@ import type { TRefEntry } from './MiniMaxH3KeyframeHandler';
 // length = 5s -> 120 raw frames -> snapped to 124 (17*7+5)
 // slots = 5*7+2 = 37, audio slots = round(124*40/24) = 207
 describe('computeAnchorPlan', () => {
-    it('interior video region snaps to chunk boundaries', () => {
+    it('video region snaps to chunk boundaries', () => {
         const plan = computeAnchorPlan(5, [
             { kind: 'video', index: 0, position: 48, trim: 34 },
         ]);
@@ -25,12 +26,14 @@ describe('computeAnchorPlan', () => {
         expect(plan!.audioSlots).toBe(207);
         const region = plan!.regions[0];
         expect(region.slotStart).toBe(15);
-        expect(region.slotLen).toBe(10);
+        // 39 frames (two chunks plus the trailing 5) occupy 2*5+2 slots at any
+        // position: the region is never padded up or cut back to fit the phase.
+        expect(region.slotLen).toBe(12);
         // Shared clip fit is always 17m+5 (identical for guide and latent).
         expect(region.fitFrames).toBe(39);
+        expect(region.frameCover).toBe(39);
         expect(region.guideFrameIndex).toBe(51);
-        expect(region.padJunk).toBe(true);
-        expect(region.audio).toEqual([85, 142]);
+        expect(region.audio).toEqual([85, 150]);
     });
 
     it('end-of-video video region runs flush to the last slot', () => {
@@ -43,7 +46,6 @@ describe('computeAnchorPlan', () => {
         expect(region.fitFrames).toBe(22);
         expect(region.guideFrameIndex).toBe(102);
         expect(region.flush).toBe(true);
-        expect(region.padJunk).toBe(false);
         expect(region.frameStart).toBe(102);
         expect(region.frameCover).toBe(22);
         expect(region.audio).toEqual([170, 207]);
@@ -60,7 +62,6 @@ describe('computeAnchorPlan', () => {
         const region = plan!.regions[0];
         expect(plan!.frames).toBe(158);
         expect(region.flush).toBe(true);
-        expect(region.padJunk).toBe(false);
         expect(region.slotStart).toBe(35);
         expect(region.slotLen).toBe(12);
         expect(region.slotStart + region.slotLen).toBe(plan!.slots);
@@ -71,36 +72,39 @@ describe('computeAnchorPlan', () => {
         expect(region.audio).toEqual([198, 263]);
     });
 
-    it('a flush region freezes the whole fitted clip, so the row must supply it', () => {
-        // The reported 5s / trim 34 / position 85 layout. Nothing cuts the pad
-        // back off a flush region, so every fitted frame gets frozen: cutting
-        // the reference row to the raw 34 leaves the fit chain short and it
-        // repeats the first frame to fill the gap — a held frame and a hole of
-        // silence right where the generated middle meets the anchor.
-        const plan = computeAnchorPlan(5, [
+    it('the frozen span is the clip length at every position', () => {
+        // One region shape everywhere, so the length the trim slider picks is
+        // the length that gets frozen — at the head, in the middle and at the
+        // tail. That is what lets a single overlap number serve both seams of a
+        // bridge between two clips.
+        [0, 48, 85].forEach((position) => {
+            const plan = computeAnchorPlan(5, [
+                { kind: 'video', index: 0, position, trim: 34 },
+            ]);
+            const region = plan!.regions[0];
+            expect(region.frameCover).toBe(region.fitFrames);
+            expect(region.slotLen).toBe(5 * ((region.fitFrames - 5) / 17) + 2);
+            expect(region.slotStart + region.slotLen).toBeLessThanOrEqual(
+                plan!.slots,
+            );
+        });
+        // The tail case lands on the very last frame and the very last slot.
+        const tail = computeAnchorPlan(5, [
             { kind: 'video', index: 0, position: 85, trim: 34 },
-        ]);
-        const region = plan!.regions[0];
-        expect(plan!.frames).toBe(124);
-        expect(region.flush).toBe(true);
-        expect(region.padJunk).toBe(false);
-        expect(region.fitFrames).toBe(39);
-        expect(region.frameCover).toBe(region.fitFrames);
-        expect(region.frameStart).toBe(85);
-        expect(region.frameStart + region.frameCover).toBe(plan!.frames);
-        expect(region.slotStart + region.slotLen).toBe(plan!.slots);
-        expect(region.audio).toEqual([142, 207]);
+        ])!;
+        expect(tail.regions[0].frameStart + tail.regions[0].frameCover).toBe(124);
+        expect(tail.regions[0].slotStart + tail.regions[0].slotLen).toBe(37);
+        expect(tail.regions[0].audio).toEqual([142, 207]);
     });
 
-    it('trim=0 falls back to one chunk taken from the clip end', () => {
+    it('trim=0 falls back to one chunk', () => {
         const plan = computeAnchorPlan(5, [
             { kind: 'video', index: 0, position: 24, trim: 0 },
         ]);
         const region = plan!.regions[0];
         expect(region.fitFrames).toBe(22);
         expect(region.slotStart).toBe(5);
-        expect(region.slotLen).toBe(5);
-        expect(region.padJunk).toBe(true);
+        expect(region.slotLen).toBe(7);
     });
 
     it('single images anchor one slot and freeze no audio', () => {
@@ -134,7 +138,7 @@ describe('computeAnchorPlan', () => {
         const [head, tail] = plan!.regions;
         // 48 frames snap up to 3 chunks; the fitted clip is 17m+5 = 56 frames.
         expect(head.slotStart).toBe(0);
-        expect(head.slotLen).toBe(15);
+        expect(head.slotLen).toBe(17);
         expect(head.fitFrames).toBe(56);
         expect(head.guideFrameIndex).toBe(0);
         expect(head.flush).toBe(false);
@@ -145,7 +149,47 @@ describe('computeAnchorPlan', () => {
         expect(tail.guideFrameIndex).toBe(119);
         expect(tail.flush).toBe(true);
         expect(tail.audio).toEqual([198, 292]);
-        expect(head.audio).toEqual([0, 85]);
+        expect(head.audio).toEqual([0, 94]);
+        // Both seams duplicate the same number of frames, so Video join takes
+        // one overlap value for the whole composite.
+        expect(head.frameCover).toBe(tail.frameCover);
+    });
+});
+
+describe('anchorPlanProblem', () => {
+    it('accepts a head anchor, an end anchor and a free middle', () => {
+        const plan = computeAnchorPlan(7, [
+            { kind: 'video', index: 0, position: 0, trim: 48 },
+            { kind: 'video', index: 1, position: 120, trim: 48 },
+        ])!;
+        expect(anchorPlanProblem(plan)).toBeUndefined();
+    });
+
+    it('catches anchors that snap onto the same slots', () => {
+        // The second anchor is 34 frames in, which is chunk 2 — inside the
+        // 56-frame region the first one opened. Positions snap, so the user can
+        // spread two anchors apart and still collide them.
+        const plan = computeAnchorPlan(6, [
+            { kind: 'video', index: 0, position: 0, trim: 51 },
+            { kind: 'video', index: 1, position: 34, trim: 34 },
+        ])!;
+        expect(anchorPlanProblem(plan)).toEqual({
+            key: 'anchor_overlap',
+            params: { a: '0-55', b: '34-72' },
+        });
+    });
+
+    it('catches an anchor that covers the whole clip', () => {
+        // length 2s -> 56 frames (17*3+5) -> 17 slots: a trim that fills the
+        // clip freezes every slot and the sampler has nothing left to do.
+        const plan = computeAnchorPlan(2, [
+            { kind: 'video', index: 0, position: 0, trim: 120 },
+        ])!;
+        expect(plan.slots).toBe(17);
+        expect(anchorPlanProblem(plan)).toEqual({
+            key: 'anchor_no_room',
+            params: { frames: 56 },
+        });
     });
 });
 
@@ -327,7 +371,8 @@ describe('applyPass1LatentAnchors', () => {
         expect(replace.length).toBe(1);
         expect(replace[0].inputs.index).toBe(30);
 
-        // Flush region: no junk pad, no video LatentCut (only audio fit + head).
+        // The clip encodes to exactly the slots the region occupies, so no
+        // video LatentCut follows the encode at all.
         expect(findNodes(api, 'LatentCut').length).toBe(2);
         expect(findNodes(api, 'ImageBatch').length).toBe(1); // mask segments
 
@@ -384,16 +429,15 @@ describe('applyPass1LatentAnchors', () => {
         const plan = computeAnchorPlan(5, entries)!;
         applyPass1LatentAnchors(api, control, plan, entries);
 
-        // Interior region [15..25): white 15, black 10, white 12.
+        // Region [15..27): white 15, black 12, white 10.
         const batches = findNodes(api, 'EmptyImage').map((n) => n.inputs.batch_size);
-        expect(batches).toEqual([15, 10, 12]);
+        expect(batches).toEqual([15, 12, 10]);
 
         const cut = findNodes(api, 'LatentCut').filter((n) => n.inputs.dim === 't');
-        expect(cut.length).toBe(1);
-        expect(cut[0].inputs.amount).toBe(10);
+        expect(cut.length).toBe(0);
 
-        // Interior clip: shared fit is 17m+5 = 39 frames (head grab, tail
-        // repeat pad); the latent splice uses the first 34 + 5 junk frames.
+        // The shared fit is 17m+5 = 39 frames (head grab here) and all of them
+        // go into the encode: nothing is trimmed off or padded on.
         const grab = findNodes(api, 'ImageFromBatch').filter(
             (n) => n.inputs.length === 39,
         );
@@ -403,14 +447,8 @@ describe('applyPass1LatentAnchors', () => {
         expect(expand.length).toBe(1);
         expect(expand[0].inputs.size).toBe(39);
         expect(expand[0].inputs.method).toBe('repeat last');
-        const head = findNodes(api, 'ImageFromBatch').filter(
-            (n) => n.inputs.length === 34,
-        );
-        expect(head.length).toBe(1);
-        const pad = findNodes(api, 'ImageFromBatch').filter(
-            (n) => n.inputs.length === 5,
-        );
-        expect(pad.length).toBe(1);
+        // Two joins for the three mask segments: before, the region, after.
+        expect(findNodes(api, 'ImageBatch').length).toBe(2);
 
         const composite = findNodes(api, 'MaskComposite');
         expect(composite.length).toBe(1);
@@ -418,14 +456,14 @@ describe('applyPass1LatentAnchors', () => {
         const solids = findNodes(api, 'SolidMask');
         expect(solids.some((n) => n.inputs.width === 207)).toBe(true);
         expect(
-            solids.some((n) => n.inputs.width === 142 - 85 && n.inputs.height === 2),
+            solids.some((n) => n.inputs.width === 150 - 85 && n.inputs.height === 2),
         ).toBe(true);
 
-        // Interior window [85, 142): audio is spliced and the original tail
-        // re-joined; the encoded clip latent is trimmed to the window.
+        // Window [85, 150): audio is spliced and the original tail re-joined;
+        // the three cuts are the prefix, the encoded window and the suffix.
         expect(findNodes(api, 'VAEEncodeAudio').length).toBe(1);
         expect(findNodes(api, 'LatentConcat').length).toBe(2);
-        expect(findNodes(api, 'LatentCut').length).toBe(4);
+        expect(findNodes(api, 'LatentCut').length).toBe(3);
     });
 
     // The mask graph freezes every planned window whether or not the splice
@@ -545,16 +583,15 @@ describe('UI hint helpers', () => {
     });
 
     it('anchorLayoutFor reports the guide span and the frozen span', () => {
-        // length 7s -> 175 frames: trim 48 fits a 56-frame clip but freezes
-        // 51 of them, so the two spans differ by the 5-frame phase pad.
+        // trim 48 fits a 56-frame clip and freezes all 56 of them, at the head
+        // as well as at the tail — the two spans always agree.
         expect(anchorLayoutFor(7, 0, 48)).toEqual({
             guideStart: 0,
             guideEnd: 55,
             frozenStart: 0,
-            frozenEnd: 50,
+            frozenEnd: 55,
         });
-        // A flush anchor is fed exactly what it freezes, and it ends on the
-        // last frame of the video, so both spans agree.
+        // A flush anchor ends on the last frame of the video.
         expect(anchorLayoutFor(7, 120, 48)).toEqual({
             guideStart: 119,
             guideEnd: 174,
@@ -566,7 +603,8 @@ describe('UI hint helpers', () => {
     });
 });
 
-describe('keyframeHandler — shared fit chain and grid-snapped guides', () => {    it('video guide gets the 17m+5 fitted clip at the chunk-aligned frame', () => {
+describe('keyframeHandler — shared fit chain and grid-snapped guides', () => {
+    it('video guide gets the 17m+5 fitted clip at the chunk-aligned frame', () => {
         const api = makeApi();
         const images: TRefEntry[] = [
             { image: 'a.png', keyframe: true, keyframe_frame: 40 },

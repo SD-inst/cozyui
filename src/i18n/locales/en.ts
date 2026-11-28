@@ -350,7 +350,6 @@ const translation = {
         reference: 'as reference',
         anchor_frozen: 'frozen: frames %{start}-%{end}',
         anchor_covered: 'covered: frames %{start}-%{end}',
-        anchor_clip: 'anchor clip: %{fit} frames',
         length_info: 'frames: %{frames} (latent %{slots}, audio %{audio})',
         length_info_audio: 'actual duration: %{seconds}s (audio %{audio} slots)',
         keyframe_strength: 'keyframe strength',
@@ -777,6 +776,10 @@ const translation = {
         validation_failed: 'ComfyUI rejected the workflow: %{list}',
         files_lost:
             'Gone from the server, no local copy: %{list}',
+        anchor_overlap:
+            'Latent anchors collide: frames %{a} and %{b} overlap, or leave no slot between them to generate.',
+        anchor_no_room:
+            'The latent anchors cover the whole %{frames}-frame clip — there is nothing left to generate.',
         preflight_timeout: 'Timed out while checking uploaded files',
         interrupted: 'interrupted',
         crash_title: 'The page stopped working',

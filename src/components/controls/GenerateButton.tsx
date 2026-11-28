@@ -11,6 +11,7 @@ import { cloneDeep } from 'lodash-es';
 import { KeyboardEvent, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import toast from 'react-hot-toast';
+import { GenerationError } from '../../api/errors';
 import { settings } from '../../hooks/settings';
 import { useAPI } from '../../hooks/useAPI';
 import { useApiURL } from '../../hooks/useApiURL';
@@ -287,7 +288,12 @@ export const GenerateButton = ({
                 } catch (e) {
                     console.log(e);
                     toast.error(
-                        tr('toasts.error_processing_handler', { name, err: e }),
+                        e instanceof GenerationError
+                            ? tr(`errors.${e.messageKey}`, e.params)
+                            : tr('toasts.error_processing_handler', {
+                                  name,
+                                  err: e,
+                              }),
                     );
                     dispatch(setStatus(statusEnum.ERROR));
                     return;

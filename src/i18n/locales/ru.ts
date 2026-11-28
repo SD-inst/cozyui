@@ -349,7 +349,6 @@ const translation = {
         reference: 'как референс',
         anchor_frozen: 'заморожено: кадры %{start}–%{end}',
         anchor_covered: 'охват: кадры %{start}–%{end}',
-        anchor_clip: 'якорный клип: %{fit} кадров',
         length_info: 'кадров: %{frames} (латент %{slots}, аудио %{audio})',
         length_info_audio: 'фактическая длительность: %{seconds} с (аудио %{audio} слотов)',
         keyframe_strength: 'сила кадра',
@@ -776,6 +775,10 @@ const translation = {
         missing_fields: 'Отсутствующие поля в API: %{list}',
         validation_failed: 'ComfyUI отклонил воркфлоу: %{list}',
         files_lost: 'Пропали с сервера, локальной копии нет: %{list}',
+        anchor_overlap:
+            'Латентные якоря пересекаются: кадры %{a} и %{b} перекрывают друг друга или не оставляют между собой ни одного слота для генерации.',
+        anchor_no_room:
+            'Латентные якоря покрывают весь клип в %{frames} кадров — генерировать уже нечего.',
         preflight_timeout: 'Проверка загруженных файлов не уложилась в отведённое время',
         interrupted: 'прервано',
         crash_title: 'Страница перестала работать',
