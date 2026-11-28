@@ -1,5 +1,5 @@
 import { Box, Typography, useEventCallback } from '@mui/material';
-import { useWatch } from 'react-hook-form';
+import { useController, useWatch } from 'react-hook-form';
 import { AdvancedSettings } from '../../controls/AdvancedSettings';
 import { ArrayInput } from '../../controls/ArrayInput';
 import { FileUpload } from '../../controls/FileUpload';
@@ -31,6 +31,10 @@ import { useRegisterHandler } from '../../contexts/TabContext';
 import { LoraInput } from '../../controls/LoraInput';
 import { keyframeHandler } from '../../controls/MiniMaxH3KeyframeHandler';
 import {
+    applyReferenceWiring,
+    keepsReference,
+} from '../../controls/MiniMaxH3ReferenceWiring';
+import {
     anchorFitFrames,
     anchorLayoutFor,
     anchorLengthInfo,
@@ -43,6 +47,7 @@ import { SelectInput } from '../../controls/SelectInput';
 import { SliderInput } from '../../controls/SliderInput';
 import { TextInput } from '../../controls/TextInput';
 import { ToggleInput } from '../../controls/ToggleInput';
+import { ToggleInputBase } from '../../controls/ToggleInputBase';
 import { MiniMaxH3ImageOverride } from '../../controls/MiniMaxH3ImageOverride';
 import { TurboLoraSelect } from '../../controls/TurboLoraSelect';
 import { UploadType } from '../../controls/UploadType';
@@ -64,6 +69,7 @@ const imageValue = {
     image: '',
     keyframe: false,
     latent: false,
+    reference: false,
     keyframe_frame: 0,
 };
 const audioValue = { audio: '' };
@@ -74,6 +80,7 @@ const videoValue = {
     last: false,
     keyframe: false,
     latent: false,
+    reference: false,
     keyframe_frame: 0,
 };
 
@@ -145,6 +152,37 @@ const TrimHint = ({ name }: { name: string }) => {
         <Typography variant='caption' color='text.secondary'>
             {tr('controls.anchor_clip', { fit: anchorFitFrames(trim) })}
         </Typography>
+    );
+};
+
+/**
+ * Per-row reference toggle. It reads as off while the row anchors something,
+ * because the guide or the latent anchor already shows the model the clip —
+ * see `keepsReference`. With nothing anchored the row can only be a reference,
+ * so the switch shows on and is locked: skipping the row is how it stops being
+ * used at all.
+ */
+const ReferenceControl = ({ name }: { name: string }) => {
+    const tr = useTranslate();
+    const { setValue } = useFormContext();
+    const keyframe = useWatch({
+        name: name.replace(/\.reference$/, '.keyframe'),
+        defaultValue: false,
+    });
+    const latent = useWatch({
+        name: name.replace(/\.reference$/, '.latent'),
+        defaultValue: false,
+    });
+    const reference = useWatch({ name, defaultValue: false });
+    return (
+        <ToggleInputBase
+            name={name}
+            label='reference'
+            tooltip={tr('controls.reference_tooltip')}
+            value={keepsReference({ keyframe, latent, reference })}
+            disabled={!keyframe && !latent}
+            onChange={(_, checked) => setValue(name, checked)}
+        />
     );
 };
 
@@ -269,6 +307,7 @@ const ReferenceImages = ({ name }: { name: string }) => {
         >
             <FileUpload name='image' label='image' type={UploadType.IMAGE} />
             <KeyframeControl name='keyframe' />
+            <ReferenceControl name='reference' />
         </ArrayInput>
     );
 };
@@ -545,6 +584,7 @@ const ReferenceVideos = ({ name }: { name: string }) => {
             </Box>
             <TrimHint name='trim' />
             <KeyframeControl name='keyframe' video />
+            <ReferenceControl name='reference' />
         </ArrayInput>
     );
 };
@@ -603,6 +643,31 @@ const ReferenceScaling = ({ name }: { name: string }) => {
     );
 };
 
+/**
+ * Last pass of the generation: drops the reference wiring of the rows that only
+ * anchor. It carries the highest control order on purpose — both sampling passes
+ * dig the anchor source out of the conditioning node reference inputs, so this
+ * may only run once they are done, or the anchors would lose their source.
+ */
+const ReferenceWiring = () => {
+    const { getValues } = useFormContext();
+    // No UI: the control exists so the generation loop calls the handler, and
+    // that only happens when the form holds a value for it.
+    useController({ name: 'reference_wiring', defaultValue: true });
+    const handler = useEventCallback(
+        (api: Workflow, _value: unknown, control: controlType) => {
+            applyReferenceWiring(
+                api,
+                control,
+                getValues('ref_images') || [],
+                getValues('ref_videos') || [],
+            );
+        },
+    );
+    useRegisterHandler({ name: 'reference_wiring', handler });
+    return null;
+};
+
 const Content = () => {
     const turboHandler = useMiniMaxH3TurboHandler();
     const pddHandler = useMiniMaxH3PDDHandler();
@@ -616,6 +681,7 @@ const Content = () => {
     useRegisterHandler({ name: 'refmods', handler: refModHandler });
     return (
         <Layout>
+            <ReferenceWiring />
             <GridLeft>
                 <SectionAccordion
                     label='controls.references'

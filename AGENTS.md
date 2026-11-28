@@ -952,6 +952,12 @@ Latent/mask plumbing facts (all verified against this ComfyUI):
 - `MinimaxH3LatentUpscaler3D` **discards `noise_mask`** (outputs only `samples`) and `denoised_output` (sampler output index 1) carries no mask either — the upscale pass must **re-apply** anchors and masks on the upscaled latent (same slot indexes: the upscaler keeps T; re-encode clips at the static upscaled pixel size via `computeUpscaledPixelSize`).
 - Masking is H3-native in core: the `MiniMaxH3` model class pools the mask to the DiT token grid, turns masked tokens into cond-timestep tokens (`VISUAL_COND_TIMESTEP=0.999` noise aug) and re-blends `latent_image` every step; the Spectrum node handles `denoise_mask` natively too.
 
+### An anchored row stops being a reference — IMPORTANT
+
+A `ref_images` / `ref_videos` row on R2V that has `keyframe` or `latent` on already reaches the model — the guide is handed to `MiniMaxH3AddGuide`, the anchor is VAE-encoded into the sampler latent — so `keepsReference` drops its `ref_images.ref_image_N` / `ref_videos.ref_video_N` (and the matching `ref_video_audios.ref_video_audio_N`) from the conditioning node. Wiring the same clip in as a reference on top of that asks the model to restate the clip it was just told to continue from, and pays for the attention context to do it. The row `reference` flag puts the wiring back where both are wanted. A row with neither flag can only be a reference, so its wiring always stays and the toggle shows on and locked: `skip` is how a row stops being used, and silently discarding an asset the user just added is worse than the wasted compute.
+
+`applyReferenceWiring` is its own control (`reference_wiring`, `order: 200`) rather than part of the `ref_videos` handler, because both sampling passes dig the anchor source back out of the conditioning node inputs (`anchorSourceRef` / `anchorAudioRef`): the reference inputs must survive until the last reader has had its go, and only then disappear from what the model is given. The `LoadVideo` / `LoadImage` chain stays in the graph either way — the anchor fit chain consumes it — so the file preflight still counts the upload as used.
+
 ---
 
 ## Key Patterns

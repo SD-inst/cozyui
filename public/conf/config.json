@@ -4491,6 +4491,11 @@
                     "order": 50,
                     "cond_node_id": "105:104",
                     "cond_consumer_node_id": "105:16"
+                },
+                "reference_wiring": {
+                    "id": "handle",
+                    "order": 200,
+                    "cond_node_id": "105:104"
                 }
             },
             "handler_options": {

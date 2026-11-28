@@ -349,6 +349,9 @@ const translation = {
         keyframe_position: 'keyframe position',
         keyframe: 'keyframe',
         latent: 'latent anchor',
+        reference: 'as reference',
+        reference_tooltip:
+            'A keyframe or a latent anchor already shows the model this clip, so the duplicate reference is dropped: it only asks the model to restate what it was told to continue from, and costs the attention to do it. Turn it on to feed both. A row that anchors nothing can only be a reference — skip is how a row stops being used.',
         anchor_frozen: 'frozen: frames %{start}-%{end}',
         anchor_covered: 'covered: frames %{start}-%{end}',
         anchor_clip: 'anchor clip: %{fit} frames',
