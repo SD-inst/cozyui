@@ -76,7 +76,7 @@ const audioValue = { audio: '' };
 const videoValue = {
     video: '',
     no_audio: false,
-    trim: 0,
+    trim: 22,
     last: false,
     keyframe: false,
     latent: false,
@@ -139,19 +139,6 @@ const KeyframeControl = ({
                 </Typography>
             )}
         </Box>
-    );
-};
-
-const TrimHint = ({ name }: { name: string }) => {
-    const tr = useTranslate();
-    const trim = useWatch({ name, defaultValue: 0 });
-    if (trim <= 0) {
-        return null;
-    }
-    return (
-        <Typography variant='caption' color='text.secondary'>
-            {tr('controls.anchor_clip', { fit: anchorFitFrames(trim) })}
-        </Typography>
     );
 };
 
@@ -579,10 +566,14 @@ const ReferenceVideos = ({ name }: { name: string }) => {
                 <LengthInput
                     name='trim'
                     label='ref_video_trim'
-                    min={0}
+                    // Every value on this ladder is a length the VAE can freeze
+                    // as it is (17m+5 frames), so the number here is the number
+                    // of frames the anchor holds — and the number to cut when
+                    // joining the clips.
+                    min={22}
                     max={720}
                     fps={24}
-                    defaultValue={0}
+                    defaultValue={22}
                     step={17}
                     sx={{ minWidth: 200, flex: 1 }}
                 />
@@ -592,7 +583,6 @@ const ReferenceVideos = ({ name }: { name: string }) => {
                     sx={{ mt: 1 }}
                 />
             </Box>
-            <TrimHint name='trim' />
             <KeyframeControl name='keyframe' video />
             <ReferenceControl name='reference' />
         </ArrayInput>
