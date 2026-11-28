@@ -249,8 +249,6 @@ const translation = {
         drama3_numbering:
             'The badge is the speaker: badge 1 speaks for <|speaker:0|>, badge 2 for <|speaker:1|>, and so on. A speaker with no clip still speaks, with a voice the model invents.',
         voice_guidance: 'voice guidance',
-        voice_guidance_tooltip:
-            'Keeps the voices of a dialogue apart when the lines hear each other ("together" or "hearing the line before") and every speaker has a voice. 1.0 is a good value; those takes render about twice as long.',
         speaker_mode: 'dialogue mode',
         drama3_mode_line: 'one take per line',
         drama3_mode_line_before: 'one take per line, hearing the line before',
@@ -350,8 +348,6 @@ const translation = {
         keyframe: 'keyframe',
         latent: 'latent anchor',
         reference: 'as reference',
-        reference_tooltip:
-            'A keyframe or a latent anchor already shows the model this clip, so the duplicate reference is dropped: it only asks the model to restate what it was told to continue from, and costs the attention to do it. Turn it on to feed both. A row that anchors nothing can only be a reference — skip is how a row stops being used.',
         anchor_frozen: 'frozen: frames %{start}-%{end}',
         anchor_covered: 'covered: frames %{start}-%{end}',
         anchor_clip: 'anchor clip: %{fit} frames',
@@ -508,6 +504,10 @@ const translation = {
         virtual_vram:
             "Virtual VRAM allows swapping model layers to the regular RAM and load them in advance when needed. There's almost no performance hit and it allows generating high resolution, long videos. Only works with GGUF.",
         riflex: 'RIFLEx allows to create longer videos (>5 seconds) without looping. If you want your video to loop, set the length to maximum and disable RIFLEx.',
+        reference:
+            'A keyframe or a latent anchor already shows the model this clip, so the duplicate reference is dropped: it only asks the model to restate what it was told to continue from, and costs the attention to do it. Turn it on to feed both. A row that anchors nothing can only be a reference — skip is how a row stops being used.',
+        voice_guidance:
+            'Keeps the voices of a dialogue apart when the lines hear each other ("together" or "hearing the line before") and every speaker has a voice. 1.0 is a good value; those takes render about twice as long.',
         upscale:
             'Also save the result as a lossless animated WEBP and allow sending it to the Postprocessing tab for further refinement.',
         nag: 'Normalized Attention Guidance allows using negative prompting in guidance-distilled models (or accelerated CFG models with CFG=1).',

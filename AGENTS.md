@@ -312,6 +312,8 @@ tr('some.key', { param: value });  // With interpolation
 - [`src/i18n/locales/en.ts`](src/i18n/locales/en.ts) — English base
 - [`src/i18n/locales/ru.ts`](src/i18n/locales/ru.ts) — Russian overrides
 
+**`tooltip` props are keys into the `help` namespace, not text — IMPORTANT.** [`HelpButton`](src/components/controls/HelpButton.tsx) looks the string up as `help.<tooltip>`, so a control passes `tooltip='sampler'` and the sentence lives in `help.sampler` of both locale files. Passing an already translated string (`tooltip={tr('controls.x')}`) makes the lookup miss, and polyglot answers with the key it was given — the user reads the sentence with `help.` glued in front of it. [`src/i18n/helpKeys.test.ts`](src/i18n/helpKeys.test.ts) pins both halves: every `tooltip='…'` in the sources has a `help` entry in en and in ru, and no `tooltip={tr(` anywhere.
+
 ---
 
 ## WebSocket Communication

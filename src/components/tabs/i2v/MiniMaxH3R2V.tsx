@@ -163,7 +163,6 @@ const TrimHint = ({ name }: { name: string }) => {
  * used at all.
  */
 const ReferenceControl = ({ name }: { name: string }) => {
-    const tr = useTranslate();
     const { setValue } = useFormContext();
     const keyframe = useWatch({
         name: name.replace(/\.reference$/, '.keyframe'),
@@ -178,7 +177,7 @@ const ReferenceControl = ({ name }: { name: string }) => {
         <ToggleInputBase
             name={name}
             label='reference'
-            tooltip={tr('controls.reference_tooltip')}
+            tooltip='reference'
             value={keepsReference({ keyframe, latent, reference })}
             disabled={!keyframe && !latent}
             onChange={(_, checked) => setValue(name, checked)}

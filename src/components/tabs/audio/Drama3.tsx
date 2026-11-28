@@ -127,7 +127,7 @@ const Content = () => {
                     max={3}
                     step={0.1}
                     defaultValue={1}
-                    tooltip={tr('controls.voice_guidance_tooltip')}
+                    tooltip='voice_guidance'
                 />
                 <SelectInput
                     name='speaker_mode'
