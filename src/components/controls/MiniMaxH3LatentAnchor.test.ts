@@ -517,15 +517,23 @@ describe('UI hint helpers', () => {
         });
     });
 
-    it('anchorLayoutFor mirrors the plan of a single entry', () => {
-        const layout = anchorLayoutFor(7, 0, 48);
-        expect(layout).not.toBeNull();
-        expect(layout!.guideFrameIndex).toBe(0);
-        expect(layout!.fitFrames).toBe(56);
-        const tail = anchorLayoutFor(7, 120, 48);
-        expect(tail!.flush).toBe(true);
-        expect(tail!.guideFrameIndex).toBe(119);
-        expect(tail!.fitFrames).toBe(56);
+    it('anchorLayoutFor reports the guide span and the frozen span', () => {
+        // length 7s -> 175 frames: trim 48 fits a 56-frame clip but freezes
+        // 51 of them, so the two spans differ by the 5-frame phase pad.
+        expect(anchorLayoutFor(7, 0, 48)).toEqual({
+            guideStart: 0,
+            guideEnd: 55,
+            frozenStart: 0,
+            frozenEnd: 50,
+        });
+        // A flush anchor is fed exactly what it freezes, and it ends on the
+        // last frame of the video, so both spans agree.
+        expect(anchorLayoutFor(7, 120, 48)).toEqual({
+            guideStart: 119,
+            guideEnd: 174,
+            frozenStart: 119,
+            frozenEnd: 174,
+        });
         // too short for anchors
         expect(anchorLayoutFor(0.2, 0, 17)).toBeNull();
     });

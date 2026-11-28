@@ -120,11 +120,15 @@ const KeyframeControl = ({
             )}
             {layout && (
                 <Typography variant='caption' color='text.secondary'>
-                    {tr('controls.anchor_actual', {
-                        start: layout.guideFrameIndex,
-                        end: layout.guideFrameIndex + layout.fitFrames - 1,
-                        fit: layout.fitFrames,
-                    })}
+                    {latent
+                        ? tr('controls.anchor_frozen', {
+                              start: layout.frozenStart,
+                              end: layout.frozenEnd,
+                          })
+                        : tr('controls.anchor_covered', {
+                              start: layout.guideStart,
+                              end: layout.guideEnd,
+                          })}
                 </Typography>
             )}
         </Box>

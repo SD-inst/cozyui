@@ -123,20 +123,50 @@ export const anchorLengthInfo = (seconds: number): {
 };
 
 /**
- * The effective anchor layout for UI hints: what the model will actually see
- * for a video anchor at `position` (frames) with `trim` (frames) on a video
- * of `lengthSeconds`. Returns the region plan or null when the video is too
- * short to host anchors.
+ * The frame spans a video anchor really covers, for the UI hint, or null when
+ * the video is too short to host anchors. The two mechanisms differ by five
+ * frames and the hint has to say which one is on:
+ *
+ * - the conditioning guide is fed the whole fitted clip, so it covers
+ *   `guideStart..guideEnd` (`fitFrames` frames from the chunk-aligned guide
+ *   position);
+ * - the latent anchor freezes `frozenStart..frozenEnd`. The fit chain cuts a
+ *   17m+5 clip so a standalone encode lands on the VAE phase, and the 5 pad
+ *   frames that buy that phase are cut off before the splice.
+ *
+ * Showing the clip span where the frozen span belongs tells the user five
+ * frames more were anchored than the graph froze — which is exactly what made
+ * the frame-accurate overlap of a loop seam impossible to work out by eye.
  */
+export type TAnchorLayout = {
+    /** First frame the conditioning guide covers. */
+    guideStart: number;
+    /** Last frame the conditioning guide covers. */
+    guideEnd: number;
+    /** First frame the latent anchor freezes. */
+    frozenStart: number;
+    /** Last frame the latent anchor freezes. */
+    frozenEnd: number;
+};
+
 export const anchorLayoutFor = (
     lengthSeconds: number,
     position: number,
     trim: number,
-): TAnchorRegion | null => {
+): TAnchorLayout | null => {
     const plan = computeAnchorPlan(lengthSeconds, [
         { kind: 'video', index: 0, position, trim },
     ]);
-    return plan?.regions[0] ?? null;
+    const region = plan?.regions[0];
+    if (!region) {
+        return null;
+    }
+    return {
+        guideStart: region.guideFrameIndex,
+        guideEnd: region.guideFrameIndex + region.fitFrames - 1,
+        frozenStart: region.frameStart,
+        frozenEnd: region.frameStart + region.frameCover - 1,
+    };
 };
 
 export const computeAnchorPlan = (
