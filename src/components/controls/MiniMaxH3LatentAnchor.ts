@@ -313,6 +313,14 @@ export const anchorAudioRef = (
  * head otherwise) so audio and video anchors carry the same source segment;
  * the encoded latent is trimmed to the exact window so the stream length
  * never changes.
+ *
+ * The stream is assembled as an ordered list of segments — an uncovered gap,
+ * then an encoded window, and so on — and every gap is sliced out of
+ * `audioDest` itself. Cutting the gaps off a running prefix instead cannot
+ * express a window that starts at slot 0: there is no gap to cut, so the whole
+ * untouched stream stays in front of the window and the next gap cut then
+ * drops both the original head and the window appended behind it — the start
+ * anchor ends up frozen by the mask but never filled with its own audio.
  */
 export const buildAudioSpliceChain = (
     api: Workflow,
@@ -330,27 +338,41 @@ export const buildAudioSpliceChain = (
     const spliced = [...regions]
         .filter((region) => region.audio && audioSources.has(region))
         .sort((a, b) => (a.audio as Array<number>)[0] - (b.audio as Array<number>)[0]);
+    if (!spliced.length) {
+        return audioDest;
+    }
 
-    // One insertion per region: cut [cursor, a0) of the rebuilt prefix, then
-    // concat the encoded clip audio (trimmed to exactly a1-a0 slots).
-    let current: NodeRef = audioDest;
+    const graph: Workflow = {};
+    const segments: NodeRef[] = [];
+
+    /** A stretch of the stream no anchor covers, kept as the model made it. */
+    const keep = (id: string, from: number, to: number) => {
+        graph[id] = {
+            inputs: {
+                samples: audioDest,
+                dim: 'x',
+                index: from,
+                amount: to - from,
+            },
+            class_type: 'LatentCut',
+            _meta: { title: 'Keep Audio ' + from + '-' + to },
+        };
+        segments.push([id, 0]);
+    };
+
     let cursor = 0;
     spliced.forEach((region, i) => {
-        const [a0, a1] = region.audio as [number, number];
+        const [windowStart, windowEnd] = region.audio as [number, number];
+        // Overlapping anchors merge: only the still-uncovered tail of the
+        // window carries new audio, the way the video mask segments do.
+        const a0 = Math.max(windowStart, cursor);
+        const a1 = windowEnd;
+        if (a1 <= a0) {
+            return;
+        }
         const source = audioSources.get(region) as NodeRef;
-        const graph: Workflow = {};
         if (a0 > cursor) {
-            graph[':head_' + i] = {
-                inputs: {
-                    samples: current,
-                    dim: 'x',
-                    index: cursor,
-                    amount: a0 - cursor,
-                },
-                class_type: 'LatentCut',
-                _meta: { title: 'Keep Audio ' + cursor + '-' + a0 },
-            };
-            current = [':head_' + i, 0];
+            keep(':gap_' + i, cursor, a0);
         }
         graph[':trim_' + i] = {
             inputs: {
@@ -408,39 +430,25 @@ export const buildAudioSpliceChain = (
             class_type: 'LatentCut',
             _meta: { title: 'Fit Anchor Audio Slots' },
         };
-        graph[':cat_' + i] = {
-            inputs: { samples1: current, samples2: [':fit_' + i, 0], dim: 'x' },
-            class_type: 'LatentConcat',
-            _meta: { title: 'Splice Anchor Audio' },
-        };
-        const base = insertGraph(api, graph);
-        current = [base + ':cat_' + i, 0];
+        segments.push([':fit_' + i, 0]);
         cursor = a1;
     });
-
-    // Re-attach the untouched audio tail from the original stream.
-    if (cursor > 0 && cursor < options.audioSlots) {
-        const baseTail = insertGraph(api, {
-            ':tail': {
-                inputs: {
-                    samples: audioDest,
-                    dim: 'x',
-                    index: cursor,
-                    amount: options.audioSlots - cursor,
-                },
-                class_type: 'LatentCut',
-                _meta: { title: 'Keep Audio Tail' },
-            },
-            ':done': {
-                inputs: { samples1: current, samples2: [':tail', 0], dim: 'x' },
-                class_type: 'LatentConcat',
-                _meta: { title: 'Rejoin Audio Stream' },
-            },
-        });
-        current = [baseTail + ':done', 0];
+    if (cursor < options.audioSlots) {
+        keep(':tail', cursor, options.audioSlots);
     }
 
-    return current;
+    let current: NodeRef = segments[0];
+    for (let i = 1; i < segments.length; i++) {
+        graph[':cat_' + i] = {
+            inputs: { samples1: current, samples2: segments[i], dim: 'x' },
+            class_type: 'LatentConcat',
+            _meta: { title: 'Splice Audio Stream' },
+        };
+        current = [':cat_' + i, 0];
+    }
+
+    const base = insertGraph(api, graph);
+    return [base + current[0], current[1]];
 };
 
 export type TAnchorEncodeSize =

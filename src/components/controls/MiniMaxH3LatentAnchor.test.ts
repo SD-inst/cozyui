@@ -200,6 +200,86 @@ const makeApi = (): Record<string, any> => ({
 const findNodes = (api: Record<string, any>, classType: string) =>
     Object.values(api).filter((n) => n.class_type === classType);
 
+/**
+ * Simulates the audio chain the splice builds and returns the slot count of
+ * the latent fed to the audio SetLatentNoiseMask: the separate node holds the
+ * untouched stream, LatentCut keeps `amount` slots from `index` of its input,
+ * LatentConcat sums its two inputs. A cut whose input is the audio VAE is the
+ * encoded window itself, so its own `amount` is the window length.
+ */
+const audioStreamSlots = (api: Record<string, any>, streamSlots: number) => {
+    const audioMasked = Object.values(api).find((n: any) => {
+        if (n.class_type !== 'SetLatentNoiseMask') {
+            return false;
+        }
+        // The video mask comes from an ImageToMask, the audio one from a mask.
+        const mask = api[n.inputs.mask[0]];
+        return mask && mask.class_type !== 'ImageToMask';
+    });
+    expect(audioMasked).toBeTruthy();
+    const lengthOf = (ref: any, depth = 0): number => {
+        if (!Array.isArray(ref) || depth > 60) {
+            return 0;
+        }
+        const node = api[ref[0]];
+        if (!node) {
+            return streamSlots;
+        }
+        switch (node.class_type) {
+            case 'LTXVSeparateAVLatent':
+                return streamSlots;
+            case 'LatentCut': {
+                const parent = node.inputs.samples;
+                if (api[parent[0]]?.class_type === 'VAEEncodeAudio') {
+                    return node.inputs.amount;
+                }
+                return Math.max(
+                    0,
+                    Math.min(
+                        node.inputs.amount,
+                        lengthOf(parent, depth + 1) - node.inputs.index,
+                    ),
+                );
+            }
+            case 'LatentConcat':
+                return (
+                    lengthOf(node.inputs.samples1, depth + 1) +
+                    lengthOf(node.inputs.samples2, depth + 1)
+                );
+            case 'SetLatentNoiseMask':
+                return lengthOf(node.inputs.samples, depth + 1);
+            default:
+                return 0;
+        }
+    };
+    return lengthOf((audioMasked as any).inputs.samples);
+};
+
+/** Builds a graph for the given [keyframe_frame, trim] anchors at length 6s. */
+const anchorApiFor = (specs: Array<[number, number]>) => {
+    const api = makeApi();
+    const videos = specs.map(([frame, trim], idx) => {
+        api['105:104'].inputs['ref_videos.ref_video_' + idx] = [
+            '' + (300 + idx),
+            0,
+        ];
+        api['105:104'].inputs['ref_video_audios.ref_video_audio_' + idx] = [
+            '' + (300 + idx),
+            1,
+        ];
+        return {
+            video: 'v' + idx + '.mp4',
+            latent: true,
+            trim,
+            keyframe_frame: frame,
+        };
+    });
+    const entries = collectLatentEntries([], videos);
+    const plan = computeAnchorPlan(6, entries)!;
+    applyPass1LatentAnchors(api, control, plan, entries);
+    return { api, plan };
+};
+
 describe('applyPass1LatentAnchors', () => {
     it('splices the clip into the sampler latent with both stream masks', () => {
         const api = makeApi();
@@ -325,6 +405,43 @@ describe('applyPass1LatentAnchors', () => {
         expect(findNodes(api, 'VAEEncodeAudio').length).toBe(1);
         expect(findNodes(api, 'LatentConcat').length).toBe(2);
         expect(findNodes(api, 'LatentCut').length).toBe(4);
+    });
+
+    // The mask graph freezes every planned window whether or not the splice
+    // wrote audio into it, so a chain that loses or duplicates a stretch of
+    // the stream leaves a frozen hole: the start anchor of a loop bridge (a
+    // window that begins at slot 0, with no gap in front of it) used to be
+    // exactly that. The stream length is the invariant that catches it.
+    const lengthCases: Array<{ name: string; specs: Array<[number, number]> }> =
+        [
+            { name: 'start anchor only', specs: [[0, 34]] },
+            { name: 'end anchor only', specs: [[119, 34]] },
+            { name: 'both ends of a loop bridge', specs: [[0, 34], [119, 34]] },
+            { name: 'overlapping anchors', specs: [[0, 51], [34, 34]] },
+        ];
+    lengthCases.forEach(({ name, specs }) => {
+        it('splices ' + name + ' without changing the audio stream length', () => {
+            const { api, plan } = anchorApiFor(specs);
+            expect(plan.frames).toBe(158);
+            expect(plan.audioSlots).toBe(263);
+            expect(audioStreamSlots(api, plan.audioSlots)).toBe(263);
+        });
+    });
+
+    it('splices the start anchor into the head of the stream, not behind it', () => {
+        const { api } = anchorApiFor([[0, 34]]);
+        // No gap in front of a window that starts at slot 0.
+        expect(
+            findNodes(api, 'LatentCut').filter(
+                (n) => n.inputs.dim === 'x' && n.inputs.index === 0,
+            ).length,
+        ).toBe(1); // only the cut that sizes the encoded window itself
+        // The first thing concatenated is the window; the untouched stream
+        // follows it, so the anchor audio really lands at the head.
+        const first = findNodes(api, 'LatentConcat').find((n) =>
+            String(n.inputs.samples1[0]).includes(':fit_'),
+        );
+        expect(first).toBeTruthy();
     });
 });
 
