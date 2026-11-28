@@ -49,6 +49,28 @@ describe('computeAnchorPlan', () => {
         expect(region.audio).toEqual([170, 207]);
     });
 
+    it('a clip ending on the very last frame runs flush', () => {
+        // length 6s -> 158 frames (17*9+5); an anchor at frame 119 with trim 34
+        // spans exactly 119..157, so its last frame IS the video's last frame.
+        // This is the loop-bridge layout: the bridge's tail anchor has to run
+        // to the end, or the seam keeps 5 generated frames after it.
+        const plan = computeAnchorPlan(6, [
+            { kind: 'video', index: 0, position: 119, trim: 34 },
+        ]);
+        const region = plan!.regions[0];
+        expect(plan!.frames).toBe(158);
+        expect(region.flush).toBe(true);
+        expect(region.padJunk).toBe(false);
+        expect(region.slotStart).toBe(35);
+        expect(region.slotLen).toBe(12);
+        expect(region.slotStart + region.slotLen).toBe(plan!.slots);
+        expect(region.frameStart).toBe(119);
+        expect(region.frameCover).toBe(39);
+        expect(region.frameStart + region.frameCover).toBe(plan!.frames);
+        // The audio window runs to the end of the stream as well.
+        expect(region.audio).toEqual([198, 263]);
+    });
+
     it('trim=0 falls back to one chunk taken from the clip end', () => {
         const plan = computeAnchorPlan(5, [
             { kind: 'video', index: 0, position: 24, trim: 0 },

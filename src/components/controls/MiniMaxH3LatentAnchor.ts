@@ -187,7 +187,12 @@ export const computeAnchorPlan = (
         const chunkIndex = Math.round(positionFrames / CHUNK);
         const fitFrames = anchorFitFrames(entry.trim, m);
         const k = Math.min(chunkIndex, m - chunkCount);
-        const flush = positionFrames + CHUNK * chunkCount + 5 > frames;
+        // A clip that ends ON the last frame runs flush as well: its own
+        // trailing 5-frame chunk then is the video's trailing chunk, so the
+        // region reaches the final latent slot. A strict `>` here leaves that
+        // chunk (5 frames, 2 slots) generated after an anchor the user asked
+        // to run to the very end — the seam then has free frames in it.
+        const flush = positionFrames + CHUNK * chunkCount + 5 >= frames;
 
         let region: TAnchorRegion;
         if (flush) {
