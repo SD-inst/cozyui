@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react-swc';
 import { execSync } from 'child_process';
+import { deepIconImports } from './scripts/deepIconImports';
 
 process.env.VITE_APP_VERSION = execSync('git describe --tags --always --dirty')
     .toString('utf8')
@@ -8,7 +9,8 @@ process.env.VITE_APP_VERSION = execSync('git describe --tags --always --dirty')
 
 // https://vite.dev/config/
 export default defineConfig({
-    plugins: [react()],
+    // Before react-swc: the icon imports it rewrites are still plain source.
+    plugins: [deepIconImports(), react()],
     base: './',
     server: {
         host: '0.0.0.0',
