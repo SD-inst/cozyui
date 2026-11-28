@@ -492,6 +492,15 @@ export type TAnchorEncodeSize =
  * MiniMaxH3AddGuide (whose own crop is then a no-op) and the latent splice,
  * so the conditioning token and the latent region always carry identical
  * frames — no duplicated fraction of a second at segment starts.
+ *
+ * The source has to hold all `fitFrames` frames, which is why the reference
+ * row is cut to `anchorFitFrames(trim)` rather than to the raw trim. Padding
+ * with repeats is a fallback for a clip that is genuinely shorter, not a
+ * normal step: an interior region cuts its 5 pad frames back off before
+ * freezing and never sees them, while a flush region freezes every frame it
+ * gets and pads at the front — a shortfall there turns into a held frame right
+ * where the generated middle meets the anchor, with the anchor audio shifted
+ * along by the same number of frames.
  */
 export const buildAnchorFitChain = (
     api: Workflow,

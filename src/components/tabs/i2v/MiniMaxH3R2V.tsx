@@ -447,13 +447,24 @@ const ReferenceVideos = ({ name }: { name: string }) => {
 
                 api[videoNodeID].inputs.file = v.video;
 
+                // The anchor fit chain works on a 17m+5 clip, and a flush
+                // region freezes every frame of it — there is no junk cut to
+                // hide a shortfall. Cutting the row to the raw slider value
+                // instead would leave the fit chain short of frames and it
+                // would repeat the first frame to fill the gap: a held frame
+                // and a hole of silence exactly where the generated middle
+                // meets the anchor. So the row is cut to the same length the
+                // plan asks the fit chain for, which is also what the hint
+                // shows.
+                const trimFrames = v.trim > 0 ? anchorFitFrames(v.trim) : 0;
+
                 let frameSourceId = resampleSwitchNodeID;
-                if (v.trim > 0) {
+                if (trimFrames > 0) {
                     const trimBaseId = insertGraph(api, {
                         ':trim': {
                             inputs: {
-                                batch_index: v.last ? -v.trim : 0,
-                                length: v.trim,
+                                batch_index: v.last ? -trimFrames : 0,
+                                length: trimFrames,
                                 image: [resampleSwitchNodeID, 0],
                             },
                             class_type: 'ImageFromBatch',
@@ -521,8 +532,8 @@ const ReferenceVideos = ({ name }: { name: string }) => {
                 if (!v.no_audio) {
                     let audioSourceId = componentsNodeID;
                     let audioSourceIdx = 1;
-                    if (v.trim > 0) {
-                        const trimSeconds = v.trim / 24;
+                    if (trimFrames > 0) {
+                        const trimSeconds = trimFrames / 24;
                         const audioTrimBaseId = insertGraph(api, {
                             ':trim_audio': {
                                 inputs: {

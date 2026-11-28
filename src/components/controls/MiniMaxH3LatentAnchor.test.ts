@@ -71,6 +71,27 @@ describe('computeAnchorPlan', () => {
         expect(region.audio).toEqual([198, 263]);
     });
 
+    it('a flush region freezes the whole fitted clip, so the row must supply it', () => {
+        // The reported 5s / trim 34 / position 85 layout. Nothing cuts the pad
+        // back off a flush region, so every fitted frame gets frozen: cutting
+        // the reference row to the raw 34 leaves the fit chain short and it
+        // repeats the first frame to fill the gap — a held frame and a hole of
+        // silence right where the generated middle meets the anchor.
+        const plan = computeAnchorPlan(5, [
+            { kind: 'video', index: 0, position: 85, trim: 34 },
+        ]);
+        const region = plan!.regions[0];
+        expect(plan!.frames).toBe(124);
+        expect(region.flush).toBe(true);
+        expect(region.padJunk).toBe(false);
+        expect(region.fitFrames).toBe(39);
+        expect(region.frameCover).toBe(region.fitFrames);
+        expect(region.frameStart).toBe(85);
+        expect(region.frameStart + region.frameCover).toBe(plan!.frames);
+        expect(region.slotStart + region.slotLen).toBe(plan!.slots);
+        expect(region.audio).toEqual([142, 207]);
+    });
+
     it('trim=0 falls back to one chunk taken from the clip end', () => {
         const plan = computeAnchorPlan(5, [
             { kind: 'video', index: 0, position: 24, trim: 0 },
@@ -495,6 +516,12 @@ describe('UI hint helpers', () => {
         // clamped by the video's chunk count
         expect(anchorFitFrames(48, 3)).toBe(56);
         expect(anchorFitFrames(120, 3)).toBe(56);
+        // Never shorter than the requested trim: the reference row is cut to
+        // this length so the fit chain never has to repeat frames, which a
+        // flush region would freeze along with everything else.
+        [1, 17, 22, 30, 34, 51, 68].forEach((trim) =>
+            expect(anchorFitFrames(trim)).toBeGreaterThanOrEqual(trim),
+        );
     });
 
     it('anchorLengthInfo mirrors the graph length math', () => {
