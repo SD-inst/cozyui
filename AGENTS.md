@@ -962,6 +962,8 @@ A `ref_images` / `ref_videos` row on R2V that has `keyframe` or `latent` on alre
 
 `applyReferenceWiring` is its own control (`reference_wiring`, `order: 200`) rather than part of the `ref_videos` handler, because both sampling passes dig the anchor source back out of the conditioning node inputs (`anchorSourceRef` / `anchorAudioRef`): the reference inputs must survive until the last reader has had its go, and only then disappear from what the model is given. The `LoadVideo` / `LoadImage` chain stays in the graph either way — the anchor fit chain consumes it — so the file preflight still counts the upload as used.
 
+An anchored row also skips **reference scaling** (`ref_image_size: scale` with `ref_megapixels`): the anchor chain scales the clip to the video canvas itself, and `ImageScaleToTotalPixels` rounds that size to multiples of 32, which shifts the aspect — so a resample in front of the anchor lands on the canvas as a crop, and the frozen frames stop lining up with the generated ones at the seams. The knob keeps working for rows that only reach the model as references or guides.
+
 ---
 
 ## Key Patterns

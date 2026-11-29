@@ -199,7 +199,11 @@ const ReferenceImages = ({ name }: { name: string }) => {
     const handler = useEventCallback(
         (
             api: Workflow,
-            value: Array<{ image: string; skip?: boolean }>,
+            value: Array<{
+                image: string;
+                skip?: boolean;
+                latent?: boolean;
+            }>,
             control: controlType,
         ) => {
             if (!value || !value.length || !control.node_id) {
@@ -225,7 +229,14 @@ const ReferenceImages = ({ name }: { name: string }) => {
                 let outputId = imageNodeID;
                 let outputIdx = 0;
 
-                if (scaleMode) {
+                // Reference scaling is a knob for reference pixels. A row that
+                // is frozen into the sampler latent has to reach the anchor
+                // chain at its natural size: the anchor scales the clip to the
+                // video canvas itself, and ImageScaleToTotalPixels rounds to
+                // multiples of 32 — which moves the aspect — so an extra
+                // resample before that lands on the canvas as a crop, and the
+                // frozen frames stop lining up with the generated ones.
+                if (scaleMode && !v.latent) {
                     const scaleGraph = {
                         ':scale_mpx': {
                             inputs: { value: getValues('ref_megapixels') || 1 },
@@ -353,6 +364,7 @@ const ReferenceVideos = ({ name }: { name: string }) => {
                 trim: number;
                 last: boolean;
                 skip?: boolean;
+                latent?: boolean;
             }>,
             control: controlType,
         ) => {
@@ -464,7 +476,10 @@ const ReferenceVideos = ({ name }: { name: string }) => {
                 let outputId = frameSourceId;
                 let outputIdx = 0;
 
-                if (scaleMode) {
+                // Same rule as the image rows: an anchored clip is carried at
+                // its natural size, because the anchor chain scales it to the
+                // canvas and a resample before that lands as a crop.
+                if (scaleMode && !v.latent) {
                     const scaleGraph = {
                         ':scale_mpx': {
                             inputs: { value: getValues('ref_megapixels') || 1 },
