@@ -22,7 +22,9 @@ trap 'rm -rf "$out"' EXIT
 node_modules/.bin/tsc -b --noEmit >"$out/tsc" 2>&1 &
 tsc_pid=$!
 
-node_modules/.bin/eslint . >"$out/eslint" 2>&1
+# Anything the caller passes belongs to eslint — `yarn lint --fix` is the one
+# anyone uses — so it goes to that command, and the typecheck runs as itself.
+node_modules/.bin/eslint . "$@" >"$out/eslint" 2>&1
 eslint_status=$?
 
 wait "$tsc_pid"

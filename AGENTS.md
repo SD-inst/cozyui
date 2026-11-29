@@ -1198,11 +1198,11 @@ If fixing an issue took multiple attempts, once the user confirms the result is 
 **Always use `yarn lint` to run both ESLint and TypeScript checks.** Do not use `npx eslint` or `yarn tsc --noEmit` directly — they may invoke mismatched versions or skip project reference checking.
 
 ```bash
-yarn lint            # runs eslint . && tsc -b --noEmit
-yarn lint --fix      # runs eslint . --fix
+yarn lint            # eslint . and tsc -b --noEmit, at the same time
+yarn lint --fix      # passes --fix through to eslint
 ```
 
-`yarn lint` combines linting and typecheck in one command. TypeScript uses `tsc -b` (project references mode) to correctly resolve all files and catch module errors.
+`yarn lint` combines linting and typecheck in one command ([`scripts/lint.sh`](scripts/lint.sh)). TypeScript uses `tsc -b` (project references mode) to correctly resolve all files and catch module errors. The two share nothing, so they run at the same time, each writing its own report to a file so that the two cannot come out interleaved.
 
 **`eslint-disable-next-line react-hooks/exhaustive-deps` is strictly prohibited.** Never silence `react-hooks/exhaustive-deps` — no `eslint-disable-next-line`, `eslint-disable`, or any inline suppression. The rule catches real stale-closure bugs; suppressing it hides them. If an effect/hook references a reactive value that isn't in the dependency array, fix the code instead: add the dependency, or restructure so the referenced value is genuinely stable — e.g. a `useMemo`-derived array, or a latest-ref (a `useRef` whose `.current` is updated each render) to read the current value inside the effect while keeping the dependency array on a stable key (e.g. the joined id string, as in `useModThumbURLs` / `useRefModMeta`). Do not suppress the rule to make lint pass.
 
@@ -1214,7 +1214,12 @@ Tests run with **Vitest** (config in [`vitest.config.ts`](vitest.config.ts), jsd
 yarn test            # runs the full suite once (vitest run)
 yarn test:watch      # dev mode (vitest)
 yarn build           # tsc -b && vitest run && vite build
+yarn build:fast      # vite build only — a second build of already-checked sources
 ```
+
+**Both build commands are [`scripts/vite-build.sh`](scripts/vite-build.sh)**: with `--check` first it is `yarn build` (typecheck, suite, bundle, then the sourcemap step), without it `yarn build:fast`, which only bundles. The fast one is for a second build of sources that were gated moments earlier — `scripts/deploy-all.local.sh` uses it for the SFW bundle it produces right after the main one. A deploy that runs alone never uses it: `scripts/deploy-sfw.local.sh` goes through the full gate.
+
+**Arguments of a build command reach `vite build`, and that is why the build is a script and not a package.json command line.** yarn appends the arguments of `yarn build <args>` to the end of the whole command string, so in `tsc -b && vitest run && vite build && node scripts/collect-sourcemaps.mjs` the `--mode sfw` of `yarn build --mode sfw` lands on the sourcemap step and vite bundles the default mode. `.env.sfw` is what sets `VITE_APP_TITLE` (the page title) and `VITE_FILTER_LORAS` (which LoRAs [`LoraInput`](src/components/controls/LoraInput.tsx) offers), so a build that loses the flag is not the SFW app.
 
 **A test that renders a component with a missing i18n key fails.** The test polyglot is seeded from the real `en` locale ([`src/testUtils.ts`](src/testUtils.ts)) and records every key no locale defines (`onMissingKey` → `src/i18n/missingKeys.ts`); the setup asserts the set after each test instead of letting node-polyglot's `console.warn` scroll past — vitest owns the console after setup files run, so the hook has to sit on the polyglot. Tests therefore pass **real** translation keys (`label='controls.settings'`), never invented ones.
 
