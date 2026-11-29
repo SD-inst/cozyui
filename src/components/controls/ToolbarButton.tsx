@@ -30,7 +30,18 @@ export function ToolbarButton({
     iconButtonProps,
     sx,
 }: ToolbarButtonProps) {
-    const finalSx = merge(
+    // The `SxProps` annotation is load-bearing, not decoration. Left to
+    // itself, `merge` returns the intersection of the literal's own inferred
+    // type with the `SxProps` union, and relating that intersection to the
+    // `sx` prop of `IconButton` costs 7.1s of type checking — more than half
+    // of what the whole project takes (`tsc --generateTrace` puts this one
+    // file at 7.6s of an 11.8s check). Naming the type turns that into a
+    // plain assignment and takes the project check down to 4.7s.
+    //
+    // Nothing is lost by it: the literal is an argument of `merge`, so it was
+    // never checked against `SxProps` anyway — a key spelled wrong today
+    // (`bgColr: 'red'`) compiles clean with and without the annotation.
+    const finalSx: SxProps = merge(
         {
             color: 'white',
             ...(hoverColor
