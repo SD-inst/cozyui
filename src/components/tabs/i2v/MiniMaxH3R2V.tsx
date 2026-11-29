@@ -18,7 +18,6 @@ import { SectionAccordion } from '../../controls/SectionAccordion';
 import { VideoInterpolationSlider } from '../../controls/VideoInterpolationSlider';
 
 import { Workflow } from '../../../api/graph';
-import { getFreeNodeId, insertGraph } from '../../../api/utils';
 import { useMiniMaxH3FirstMessageTransform } from '../../../hooks/useMiniMaxH3FirstMessageTransform';
 import { useMiniMaxH3PDDHandler } from '../../../hooks/useMiniMaxH3PDDHandler';
 import { useMiniMaxH3TurboHandler } from '../../../hooks/useMiniMaxH3TurboHandler';
@@ -35,7 +34,14 @@ import {
     keepsReference,
 } from '../../controls/MiniMaxH3ReferenceWiring';
 import {
-    anchorFitFrames,
+    applyReferenceAudios,
+    applyReferenceImages,
+    applyReferenceVideos,
+    TReferenceAudioRow,
+    TReferenceImageRow,
+    TReferenceVideoRow,
+} from '../../controls/MiniMaxH3ReferenceRows';
+import {
     anchorLayoutFor,
     anchorLengthInfo,
 } from '../../controls/MiniMaxH3LatentAnchor';
@@ -197,99 +203,13 @@ const ReferenceImages = ({ name }: { name: string }) => {
     const { getValues } = useFormContext();
 
     const handler = useEventCallback(
-        (
-            api: Workflow,
-            value: Array<{
-                image: string;
-                skip?: boolean;
-                latent?: boolean;
-            }>,
-            control: controlType,
-        ) => {
-            if (!value || !value.length || !control.node_id) {
+        (api: Workflow, value: TReferenceImageRow[], control: controlType) => {
+            if (!control.node_id) {
                 return;
             }
-
-            const scaleMode = getValues('ref_image_size') === 'scale';
-
-            value.forEach((v, idx) => {
-                // Skipped items keep their original slot index (the reference
-                // node leaves that slot unassigned), which keeps the keyframe
-                // collector aligned with the outputs that were actually built.
-                if (!v.image || v.skip) {
-                    return;
-                }
-                const imageNodeID = getFreeNodeId(api) + '';
-                api[imageNodeID] = {
-                    inputs: { image: v.image },
-                    class_type: 'LoadImage',
-                    _meta: { title: 'Load Image' },
-                };
-
-                let outputId = imageNodeID;
-                let outputIdx = 0;
-
-                // Reference scaling is a knob for reference pixels. A row that
-                // is frozen into the sampler latent has to reach the anchor
-                // chain at its natural size: the anchor scales the clip to the
-                // video canvas itself, and ImageScaleToTotalPixels rounds to
-                // multiples of 32 — which moves the aspect — so an extra
-                // resample before that lands on the canvas as a crop, and the
-                // frozen frames stop lining up with the generated ones.
-                if (scaleMode && !v.latent) {
-                    const scaleGraph = {
-                        ':scale_mpx': {
-                            inputs: { value: getValues('ref_megapixels') || 1 },
-                            class_type: 'PrimitiveFloat',
-                            _meta: { title: 'Reference scaling mpx' },
-                        },
-                        ':scale': {
-                            inputs: {
-                                upscale_method: 'lanczos',
-                                megapixels: [':scale_mpx', 0],
-                                resolution_steps: 32,
-                                image: [imageNodeID, 0],
-                            },
-                            class_type: 'ImageScaleToTotalPixels',
-                            _meta: { title: 'Scale Image to Total Pixels' },
-                        },
-                        ':size': {
-                            inputs: {
-                                image: [imageNodeID, 0],
-                            },
-                            class_type: 'GetImageSize',
-                            _meta: { title: 'Get Image Size' },
-                        },
-                        ':math': {
-                            inputs: {
-                                expression: 'a * b / 1024 / 1024 > c',
-                                'values.a': [':size', 0],
-                                'values.b': [':size', 1],
-                                'values.c': [':scale_mpx', 0],
-                            },
-                            class_type: 'ComfyMathExpression',
-                            _meta: { title: 'Math Expression' },
-                        },
-                        ':switch': {
-                            inputs: {
-                                switch: [':math', 2],
-                                on_false: [imageNodeID, 0],
-                                on_true: [':scale', 0],
-                            },
-                            class_type: 'ComfySwitchNode',
-                            _meta: { title: 'If/Else Switch' },
-                        },
-                    };
-
-                    const baseId = insertGraph(api, scaleGraph);
-                    outputId = baseId + ':switch';
-                    outputIdx = 0;
-                }
-
-                api[control.node_id].inputs['ref_images.ref_image_' + idx] = [
-                    outputId,
-                    outputIdx,
-                ];
+            applyReferenceImages(api, control.node_id, value || [], {
+                mode: getValues('ref_image_size'),
+                megapixels: getValues('ref_megapixels') || 1,
             });
         },
     );
@@ -311,30 +231,11 @@ const ReferenceImages = ({ name }: { name: string }) => {
 
 const ReferenceAudio = ({ name }: { name: string }) => {
     const handler = useEventCallback(
-        (
-            api: Workflow,
-            value: Array<{ audio: string; skip?: boolean }>,
-            control: controlType,
-        ) => {
-            if (!value || !value.length || !control.node_id) {
+        (api: Workflow, value: TReferenceAudioRow[], control: controlType) => {
+            if (!control.node_id) {
                 return;
             }
-
-            value.forEach((v, idx) => {
-                if (!v.audio || v.skip) {
-                    return;
-                }
-                const audioNodeID = getFreeNodeId(api) + '';
-                api[audioNodeID] = {
-                    inputs: { audio: v.audio },
-                    class_type: 'LoadAudio',
-                    _meta: { title: 'Load Audio' },
-                };
-                api[control.node_id].inputs['ref_audios.ref_audio_' + idx] = [
-                    audioNodeID,
-                    0,
-                ];
-            });
+            applyReferenceAudios(api, control.node_id, value || []);
         },
     );
     useRegisterHandler({ name, handler });
@@ -356,204 +257,13 @@ const ReferenceVideos = ({ name }: { name: string }) => {
     const { getValues } = useFormContext();
 
     const handler = useEventCallback(
-        (
-            api: Workflow,
-            value: Array<{
-                video: string;
-                no_audio: boolean;
-                trim: number;
-                last: boolean;
-                skip?: boolean;
-                latent?: boolean;
-            }>,
-            control: controlType,
-        ) => {
+        (api: Workflow, value: TReferenceVideoRow[], control: controlType) => {
             if (!control.node_id) {
                 return;
             }
-
-            const scaleMode = getValues('ref_image_size') === 'scale';
-
-            (value || []).forEach((v, idx) => {
-                if (!v.video || v.skip) {
-                    return;
-                }
-
-                const resampleGraph = {
-                    ':video': {
-                        inputs: {
-                            file: '',
-                            'video-preview': '',
-                        },
-                        class_type: 'LoadVideo',
-                        _meta: { title: 'Load Video' },
-                    },
-                    ':components': {
-                        inputs: {
-                            video: [':video', 0],
-                        },
-                        class_type: 'GetVideoComponents',
-                        _meta: { title: 'Get Video Components' },
-                    },
-                    ':math': {
-                        inputs: {
-                            expression: 'a != 24',
-                            'values.a': [':components', 2],
-                        },
-                        class_type: 'ComfyMathExpression',
-                        _meta: { title: 'Math Expression' },
-                    },
-                    ':resample': {
-                        inputs: {
-                            ckpt_name: 'rife_v4.26.safetensors',
-                            fps_in: [':components', 2],
-                            fps_out: 24,
-                            scale_factor: 1,
-                            ensemble: true,
-                            linearize: false,
-                            lf_guardrail: false,
-                            lf_sigma: 13,
-                            source_pair_match: false,
-                            match_a_cap: 0.02,
-                            match_b_cap: 0.00784313725490196,
-                            edge_band_lock: false,
-                            tau_low: 0.0058823529411764705,
-                            tau_high: 0.023529411764705882,
-                            band_radius: 4,
-                            band_soft_sigma: 2,
-                            clear_cache_after_n_frames: 0,
-                            frames: [':components', 0],
-                        },
-                        class_type: 'RIFE_FPS_Resample',
-                        _meta: { title: 'RIFE VFI FPS Resample' },
-                    },
-                    ':switch': {
-                        inputs: {
-                            switch: [':math', 2],
-                            on_false: [':components', 0],
-                            on_true: [':resample', 0],
-                        },
-                        class_type: 'ComfySwitchNode',
-                        _meta: { title: 'If/Else Switch' },
-                    },
-                };
-
-                const baseID = insertGraph(api, resampleGraph);
-
-                const videoNodeID = baseID + ':video';
-                const componentsNodeID = baseID + ':components';
-                const resampleSwitchNodeID = baseID + ':switch';
-
-                api[videoNodeID].inputs.file = v.video;
-
-                // The anchor fit chain works on a 17m+5 clip, and a flush
-                // region freezes every frame of it — there is no junk cut to
-                // hide a shortfall. Cutting the row to the raw slider value
-                // instead would leave the fit chain short of frames and it
-                // would repeat the first frame to fill the gap: a held frame
-                // and a hole of silence exactly where the generated middle
-                // meets the anchor. So the row is cut to the same length the
-                // plan asks the fit chain for, which is also what the hint
-                // shows.
-                const trimFrames = v.trim > 0 ? anchorFitFrames(v.trim) : 0;
-
-                let frameSourceId = resampleSwitchNodeID;
-                if (trimFrames > 0) {
-                    const trimBaseId = insertGraph(api, {
-                        ':trim': {
-                            inputs: {
-                                batch_index: v.last ? -trimFrames : 0,
-                                length: trimFrames,
-                                image: [resampleSwitchNodeID, 0],
-                            },
-                            class_type: 'ImageFromBatch',
-                            _meta: { title: 'Trim Video' },
-                        },
-                    });
-                    frameSourceId = trimBaseId + ':trim';
-                }
-
-                let outputId = frameSourceId;
-                let outputIdx = 0;
-
-                // Same rule as the image rows: an anchored clip is carried at
-                // its natural size, because the anchor chain scales it to the
-                // canvas and a resample before that lands as a crop.
-                if (scaleMode && !v.latent) {
-                    const scaleGraph = {
-                        ':scale_mpx': {
-                            inputs: { value: getValues('ref_megapixels') || 1 },
-                            class_type: 'PrimitiveFloat',
-                            _meta: { title: 'Reference scaling mpx' },
-                        },
-                        ':size': {
-                            inputs: { image: [componentsNodeID, 0] },
-                            class_type: 'GetImageSize',
-                            _meta: { title: 'Get Image Size' },
-                        },
-                        ':scale': {
-                            inputs: {
-                                upscale_method: 'lanczos',
-                                megapixels: [':scale_mpx', 0],
-                                resolution_steps: 32,
-                                image: [frameSourceId, 0],
-                            },
-                            class_type: 'ImageScaleToTotalPixels',
-                            _meta: { title: 'Scale Image to Total Pixels' },
-                        },
-                        ':math': {
-                            inputs: {
-                                expression: 'a * b / 1024 / 1024 > c',
-                                'values.a': [':size', 0],
-                                'values.b': [':size', 1],
-                                'values.c': [':scale_mpx', 0],
-                            },
-                            class_type: 'ComfyMathExpression',
-                            _meta: { title: 'Math Expression' },
-                        },
-                        ':switch': {
-                            inputs: {
-                                switch: [':math', 2],
-                                on_false: [frameSourceId, 0],
-                                on_true: [':scale', 0],
-                            },
-                            class_type: 'ComfySwitchNode',
-                            _meta: { title: 'If/Else Switch' },
-                        },
-                    };
-
-                    const scaleBaseId = insertGraph(api, scaleGraph);
-                    outputId = scaleBaseId + ':switch';
-                    outputIdx = 0;
-                }
-
-                api[control.node_id].inputs['ref_videos.ref_video_' + idx] = [
-                    outputId,
-                    outputIdx,
-                ];
-                if (!v.no_audio) {
-                    let audioSourceId = componentsNodeID;
-                    let audioSourceIdx = 1;
-                    if (trimFrames > 0) {
-                        const trimSeconds = trimFrames / 24;
-                        const audioTrimBaseId = insertGraph(api, {
-                            ':trim_audio': {
-                                inputs: {
-                                    start_index: v.last ? -trimSeconds : 0,
-                                    duration: trimSeconds,
-                                    audio: [componentsNodeID, 1],
-                                },
-                                class_type: 'TrimAudioDuration',
-                                _meta: { title: 'Trim Audio' },
-                            },
-                        });
-                        audioSourceId = audioTrimBaseId + ':trim_audio';
-                        audioSourceIdx = 0;
-                    }
-                    api[control.node_id].inputs[
-                        'ref_video_audios.ref_video_audio_' + idx
-                    ] = [audioSourceId, audioSourceIdx];
-                }
+            applyReferenceVideos(api, control.node_id, value || [], {
+                mode: getValues('ref_image_size'),
+                megapixels: getValues('ref_megapixels') || 1,
             });
 
             keyframeHandler(

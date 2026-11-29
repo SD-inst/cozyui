@@ -32,7 +32,9 @@ import type { TRefEntry } from './MiniMaxH3KeyframeHandler';
  *   denoised rather than frozen.
  */
 
-const FPS = 24;
+/** The frame rate every reference row is resampled to, so frames and seconds
+ *  mean the same thing everywhere the anchor machinery counts them. */
+export const FPS = 24;
 const AUDIO_LATENT_FPS = 40;
 const AUDIO_VAE_SAMPLE_RATE = 32000;
 const CHUNK = 17;
