@@ -28,6 +28,9 @@ import {
 
 const videoValue = { video: '' };
 
+/** The tab's own name, so a control on another tab can fill this one in. */
+export const VIDEO_JOIN_TAB = 'Video join';
+
 const Videos = ({ name }: { name: string }) => {
     const { getValues } = useFormContext();
     const handler = useEventCallback(
@@ -216,12 +219,15 @@ const Content = () => {
                     label='correct_brightness'
                     defaultValue={true}
                 />
+                {/* The ceiling is the anchor ladder's own: the loop setup writes
+                    `overlap × interpolation` here, and a seam it set up must never
+                    arrive as a number this slider cannot show. */}
                 <SliderInput
                     name='overlap'
                     label='overlap'
                     defaultValue={48}
                     min={8}
-                    max={240}
+                    max={720}
                     step={1}
                 />
                 <LoopToggle name='loop' />
@@ -231,7 +237,7 @@ const Content = () => {
                         label='loop_overlap'
                         defaultValue={48}
                         min={8}
-                        max={240}
+                        max={720}
                         step={1}
                     />
                 )}
@@ -249,8 +255,8 @@ const Content = () => {
 
 export const VideoJoinTab = (
     <WFTab
-        label='Video join'
-        value='Video join'
+        label={VIDEO_JOIN_TAB}
+        value={VIDEO_JOIN_TAB}
         group='Postprocessing'
         receivers={[{ name: 'videos', acceptedTypes: 'gifs' }]}
         content={<Content />}

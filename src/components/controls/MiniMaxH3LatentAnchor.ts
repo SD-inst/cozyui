@@ -46,6 +46,22 @@ const AUDIO_VAE_RATIO = 5 / 3;
  *  exact at any latent resolution (both passes: base and upscaled). */
 const SLOT_MASK_SIZE = 8;
 
+/**
+ * The reference-row trim ladder. Every value on it is a length the VAE can
+ * freeze as it is (17m+5 frames), so the number on the slider is the number of
+ * frames the anchor holds — and the number to cut when joining the clips. The
+ * loop setup sizes its overlap on this same ladder for exactly that reason.
+ */
+export const TRIM_MIN = CHUNK + 5;
+export const TRIM_STEP = CHUNK;
+export const TRIM_MAX = 720;
+
+/** The last position the keyframe position slider offers. A region whose span
+ *  reaches the last frame runs flush with the video end (see `computeAnchorPlan`),
+ *  so asking for the last position is how an end anchor is placed without
+ *  knowing the clip length. */
+export const KEYFRAME_MAX_FRAME = 735;
+
 export type TAnchorEntry = {
     kind: 'image' | 'video';
     /** Index inside the ref_images / ref_videos form array. */

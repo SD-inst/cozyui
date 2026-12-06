@@ -406,6 +406,13 @@ const translation = {
         correct_brightness: 'correct brightness',
         overlap: 'overlap',
         loop_overlap: 'loop overlap',
+        setup_loop: 'Setup loop',
+        loop_bridge_length: 'bridge length',
+        loop_interpolation: 'interpolation',
+        loop_join_overlap: 'Video join seam: %{frames} frames',
+        loop_canvas: 'canvas %{width}×%{height}',
+        loop_head_anchor: 'bridge start',
+        loop_tail_anchor: 'bridge end',
         prompt_upsample: 'prompt upsample',
         upsampled_prompt: 'Upsampled prompt',
         upsampled_prompt_empty: 'No upsampled prompt yet',
@@ -508,6 +515,14 @@ const translation = {
         riflex: 'RIFLEx allows to create longer videos (>5 seconds) without looping. If you want your video to loop, set the length to maximum and disable RIFLEx.',
         reference:
             'A keyframe or a latent anchor already shows the model this clip, so the duplicate reference is dropped: it only asks the model to restate what it was told to continue from, and costs the attention to do it. Turn it on to feed both. A row that anchors nothing can only be a reference — skip is how a row stops being used.',
+        loop_setup:
+            "Renders the bridge that closes the loop: the video of the first reference slot is cut twice, its tail frozen into the first frames of the bridge so the bridge starts where the clip ends, its head frozen into the last ones so the bridge hands the opening back. Video join is filled in at the same time — the source video in its first slot, and a seam as long as the frozen regions — so once the bridge is rendered, sending it into the second slot and generating is all that is left. The canvas is taken from the source clip and latent upscale is switched off: the bridge has to come out at the source's own size, or the two stop lining up at the seams.",
+        loop_overlap:
+            'How many frames are cut from the end of the video and from its beginning and frozen into the two ends of the bridge. Only the lengths the video VAE can freeze as they are (17n+5 frames) can be used, so the slider steps through those. Long enough to hide the cut, short enough to leave the bridge something to generate.',
+        loop_bridge_length:
+            'Length of the generated bridge — the piece that runs from the end of the video back to its beginning. Only the overlap at its two ends comes from the video; everything between them is generated.',
+        loop_interpolation:
+            'Smooths the bridge by rendering it with this many times more frames. Video join is told about it: the seam is multiplied by the same number, because the overlap arrives in the file that many frames wide.',
         voice_guidance:
             'Keeps the voices of a dialogue apart when the lines hear each other ("together" or "hearing the line before") and every speaker has a voice. 1.0 is a good value; those takes render about twice as long.',
         upscale:
@@ -698,6 +713,9 @@ const translation = {
         no_prev_result: 'Previous result was not found',
         no_base: 'No base result chosen for comparison',
         no_params: 'No generation parameters stored',
+        loop_ready:
+            'Loop set up: Video join already holds the source video. Generate the bridge, then send it into its second slot.',
+        error_setting_up_loop: 'Could not set up the loop: %{err}',
         params_restored: 'Generation parameters restored',
         params_files_restored:
             '%{count} file(s) brought back from local copies',
@@ -784,6 +802,10 @@ const translation = {
             'Latent anchors collide: frames %{a} and %{b} overlap, or leave no slot between them to generate.',
         anchor_no_room:
             'The latent anchors cover the whole %{frames}-frame clip — there is nothing left to generate.',
+        loop_bridge_too_short:
+            'The bridge is too short to host both anchors — make it longer.',
+        loop_interpolation_needs_length:
+            'Interpolation only applies from %{length} seconds — make the bridge longer, or set the multiplier back to 1.',
         preflight_timeout: 'Timed out while checking uploaded files',
         interrupted: 'interrupted',
         crash_title: 'The page stopped working',

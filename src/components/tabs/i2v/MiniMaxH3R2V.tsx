@@ -46,7 +46,13 @@ import {
 import {
     anchorLayoutFor,
     anchorLengthInfo,
+    FPS,
+    KEYFRAME_MAX_FRAME,
+    TRIM_MAX,
+    TRIM_MIN,
+    TRIM_STEP,
 } from '../../controls/MiniMaxH3LatentAnchor';
+import { MiniMaxH3LoopSetup } from './MiniMaxH3LoopSetup';
 import { ModelSelectAutocomplete } from '../../controls/ModelSelectAutocomplete';
 import { SamplerSelectInput } from '../../controls/SamplerSelectInput';
 import { SchedulerSelectInput } from '../../controls/SchedulerSelectInput';
@@ -84,7 +90,7 @@ const audioValue = { audio: '' };
 const videoValue = {
     video: '',
     no_audio: false,
-    trim: 22,
+    trim: TRIM_MIN,
     last: false,
     keyframe: false,
     latent: false,
@@ -127,7 +133,7 @@ const KeyframeControl = ({
                     name={frameName}
                     label='keyframe_position'
                     min={0}
-                    max={735}
+                    max={KEYFRAME_MAX_FRAME}
                     step={video ? 17 : 1}
                     fps={24}
                     defaultValue={0}
@@ -299,11 +305,11 @@ const ReferenceVideos = ({ name }: { name: string }) => {
                     // as it is (17m+5 frames), so the number here is the number
                     // of frames the anchor holds — and the number to cut when
                     // joining the clips.
-                    min={22}
-                    max={720}
-                    fps={24}
-                    defaultValue={22}
-                    step={17}
+                    min={TRIM_MIN}
+                    max={TRIM_MAX}
+                    fps={FPS}
+                    defaultValue={TRIM_MIN}
+                    step={TRIM_STEP}
                     sx={{ minWidth: 200, flex: 1 }}
                 />
                 <ToggleInput
@@ -505,6 +511,9 @@ const Content = () => {
                     <ReferenceScaling name='ref_image_size' />
                     <VideoInterpolationSlider />
                     <TurboLoraSelect />
+                    {/* Last, and clear of the controls above: it is an action
+                        over the whole tab, not one more parameter. */}
+                    <MiniMaxH3LoopSetup />
                 </AdvancedSettings>
                 <LoraInput name='lora' type='minimax_h3' sx={{ mt: 1 }} />
                 <SeedInput name='seed' defaultValue={1024} />
