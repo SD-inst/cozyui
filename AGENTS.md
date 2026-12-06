@@ -978,6 +978,18 @@ A row keeps the conditioning slot of its array index even when it is not wired, 
 
 And an anchored row skips **reference scaling** (`ref_image_size: scale` with `ref_megapixels`): the anchor chain scales the clip to the video canvas itself, and `ImageScaleToTotalPixels` rounds that size to multiples of 32, which shifts the aspect — so a resample in front of the anchor lands on the canvas as a crop, and the frozen frames stop lining up with the generated ones at the seams. The knob keeps working for rows that only reach the model as references or guides.
 
+### A seamless loop is two anchors and one join — IMPORTANT
+
+**Setup loop** (the last control of R2V's advanced parameters, [`MiniMaxH3LoopSetup.tsx`](src/components/tabs/i2v/MiniMaxH3LoopSetup.tsx)) fills in both halves of a looping video in one confirmation: the same clip twice in `ref_videos` with the anchors on (`loopRows`), plus `length` and `interpolation_multiplier` on R2V; and the source video, `overlap`, `loop_overlap` and `loop` on Video join. What R2V then renders is the **bridge** — the clip's tail frozen into its first slots, its head frozen into its last ones — and Video join crossfades the clip into the bridge at each seam, where the two sides are the same frames, so the result replays without a cut. The user's remaining steps are the ones nothing else can do: generate the bridge, send it into the join's second slot, generate.
+
+- The overlap lives on the **trim ladder** (`TRIM_MIN` / `TRIM_STEP` / `TRIM_MAX`, now shared with the reference-row slider): every rung is a `17m+5` the VAE freezes as it is, so the number the dialog shows is the number frozen and the number the join cuts. A value typed into the slider's number box is snapped before it reaches any of the four places it is written.
+- Video join's seam is `overlap × interpolation`: the bridge is rendered at the multiplier, so the frozen overlap arrives in that file that many frames wide. The join's own slider maxima are the ladder's ceiling for the same reason — a seam the setup wrote must never be a number the slider cannot show.
+- The end anchor asks for `KEYFRAME_MAX_FRAME`, not for the last frame of the bridge: a span that reaches the final frame is placed flush with the end, so the request is right whatever the length is.
+- The dialog validates with the same `computeAnchorPlan` + `anchorPlanProblem` pair that refuses the generation, so a bridge too short to host both anchors is caught in the dialog instead of after a paid render. It also refuses an interpolation the bridge is too short to render (below 2 s the RIFE insert is skipped, and the seam the join was given would not exist in the file).
+- It switches the run onto the source clip's own canvas, the size the row's «use this resolution» button writes (`useFileResolution` + `snapH3Size`), and stays out of the way when the browser cannot decode the file.
+- It switches **latent upscale off**, once: the bridge is crossfaded into the source frame for frame, so it has to come out on the source's own canvas, while the upscale pass targets a megapixel figure rounded to multiples of 32 and the anchor fit chain crops the clip to that canvas — through it the frozen frames stop lining up at the seams. Turning it back on is the user's call, and nothing re-disables it after.
+- **Writing the other tab goes through its persisted row.** A tab's form is `reset()` the moment the user switches away from it and restored from its `db.formState` row when they come back, so values written into a hidden tab's live form are gone before anyone can see them. `db.formState` is therefore the one place a cross-tab write survives, and `loopJoinState` merges into it — replacing the row would throw away what the tab held.
+
 ---
 
 ## Key Patterns
