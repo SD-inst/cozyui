@@ -586,6 +586,7 @@ const translation = {
         delete_confirm:
             'Удалить сессию «%{name}» вместе с её медиафайлами?',
         file_lost: 'Файлы не найдены: %{files}',
+        overflow: '%{n} файл(а) не добавлено: достигнут лимит поля %{field}',
     },
     arena: {
         title: 'Elo-арена',

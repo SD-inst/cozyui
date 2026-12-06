@@ -586,6 +586,7 @@ const translation = {
         delete_confirm:
             'Delete session "%{name}" and its stored media files?',
         file_lost: 'Files not found: %{files}',
+        overflow: '%{n} file(s) not added: limit of %{field} reached',
     },
     arena: {
         title: 'Elo arena',
