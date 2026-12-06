@@ -35,6 +35,14 @@ export const MiniMaxH3LatentUpscale = ({
             lastFrame: getValues('last_frame'),
             aspectRatio: getValues('aspect_ratio'),
             baseMP: getValues('megapixels'),
+            // The custom canvas the base pass runs at, when its toggle is on —
+            // the upscaled size derives from it instead of aspect + megapixels.
+            customResolution: getValues('custom_resolution.enabled')
+                ? {
+                      width: getValues('custom_resolution.width'),
+                      height: getValues('custom_resolution.height'),
+                  }
+                : undefined,
             targetMP: value.megapixels,
             length: getValues('length'),
             // PDD variant 2: run the upscale pass on the model before the PDD

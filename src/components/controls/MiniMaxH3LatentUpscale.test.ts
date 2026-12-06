@@ -4,6 +4,7 @@ import { controlType } from '../../redux/config';
 import {
     applyLatentUpscale,
     buildSecondGuider,
+    computeUpscaledPixelSizeFromCustom,
 } from './MiniMaxH3LatentUpscaleHandler';
 
 const value = {
@@ -132,6 +133,25 @@ describe('applyLatentUpscale — R2V', () => {
             0,
         ]);
         expect(findNodes(api, 'MiniMaxH3AddGuide')).toHaveLength(0);
+    });
+
+    it('derives the upscaled size from the custom canvas when custom resolution is on', () => {
+        const api = makeApi();
+        const baseNodeID = getFreeNodeId(api) + '';
+        applyLatentUpscale(api, value, control, {
+            ...refValues,
+            // Both are present; the custom canvas must win over them.
+            aspectRatio: '1:1 (Square)',
+            baseMP: 2,
+            customResolution: { width: 1280, height: 720 },
+            targetMP: 1,
+        });
+
+        const guiderID = api[baseNodeID + ':sampler'].inputs.guider[0];
+        const newRef = api[api[guiderID].inputs.conditioning[0]];
+        const expected = computeUpscaledPixelSizeFromCustom(1280, 720, 1);
+        expect(newRef.inputs.width).toBe(expected.width);
+        expect(newRef.inputs.height).toBe(expected.height);
     });
 });
 

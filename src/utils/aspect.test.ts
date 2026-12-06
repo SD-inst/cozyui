@@ -4,6 +4,7 @@ import {
     aspectRatio,
     aspectString,
     closestAspect,
+    reduceAspect,
 } from './aspect';
 
 describe('aspectRatio', () => {
@@ -35,6 +36,22 @@ describe('closestAspect', () => {
         expect(closestAspect(1.3)).toBe('4:3 (Standard)');
         expect(closestAspect(1.78)).toBe('16:9 (Widescreen)');
         expect(closestAspect(1.0)).toBe('1:1 (Square)');
+    });
+});
+
+describe('reduceAspect', () => {
+    it('reduces a pixel pair to its simplest W:H', () => {
+        expect(reduceAspect(1920, 1080)).toBe('16:9');
+        expect(reduceAspect(864, 480)).toBe('9:5');
+        expect(reduceAspect(1024, 1024)).toBe('1:1');
+    });
+    it('keeps an already-reduced pair unchanged', () => {
+        expect(reduceAspect(3, 2)).toBe('3:2');
+    });
+    it('falls back to a square for a missing or non-positive side', () => {
+        expect(reduceAspect(0, 1080)).toBe('1:1');
+        expect(reduceAspect(1920, 0)).toBe('1:1');
+        expect(reduceAspect(-1, 1080)).toBe('1:1');
     });
 });
 

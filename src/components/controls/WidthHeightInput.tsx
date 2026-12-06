@@ -32,6 +32,8 @@ const calcAspect = (a: number, b: number) => {
 export const WidthHeight = ({
     widthName = 'width',
     heightName = 'height',
+    widthLabel,
+    heightLabel,
     defaultWidth = 832,
     defaultHeight = 1280,
     maxWidth = 1280,
@@ -40,6 +42,10 @@ export const WidthHeight = ({
 }: {
     widthName?: string;
     heightName?: string;
+    /** Label override for the width slider; derived from the field name when unset. */
+    widthLabel?: string;
+    /** Label override for the height slider; derived from the field name when unset. */
+    heightLabel?: string;
     defaultWidth?: number;
     defaultHeight?: number;
     maxWidth?: number;
@@ -116,6 +122,7 @@ export const WidthHeight = ({
         >
             <Box display='flex' flexDirection='column' flex={1} minWidth={300} justifyContent='center'>
                 <SliderInputBase
+                    label={widthLabel}
                     defaultValue={defaultWidth}
                     max={maxWidth}
                     step={step}
@@ -123,6 +130,7 @@ export const WidthHeight = ({
                     {...widthField}
                 />
                 <SliderInputBase
+                    label={heightLabel}
                     defaultValue={defaultHeight}
                     max={maxHeight}
                     step={step}

@@ -1,6 +1,7 @@
 import { NodeRef, Workflow } from '../../api/graph';
 import { getFreeNodeId, insertGraph } from '../../api/utils';
 import { controlType } from '../../redux/config';
+import { snapH3Size } from './MiniMaxH3CustomResolutionHandler';
 import { collectKeyframeEntries, TRefEntry } from './MiniMaxH3KeyframeHandler';
 import {
     anchorAudioRef,
@@ -67,10 +68,29 @@ export const parseAspectRatio = (
 };
 
 /**
+ * The aspect-preserving upscale the upscaler node performs: from a base aspect
+ * ratio and a target megapixel count to a pixel size aligned to 32 and snapped
+ * to the VAE grid of 16 (the upscaler's MEGAPIXELS formula).
+ */
+const computeUpscaledSizeFromAspect = (
+    aspect: number,
+    targetMP: number,
+): { width: number; height: number } => {
+    const targetPixels = targetMP * 1024 * 1024;
+    const hPixelTarget = Math.sqrt(targetPixels / aspect);
+    const wPixelTarget = hPixelTarget * aspect;
+    const align = 32;
+    const wPixelAligned = Math.round(wPixelTarget / align) * align;
+    const hPixelAligned = Math.round(hPixelTarget / align) * align;
+    const width = Math.round(wPixelAligned / VAE_DOWNSAMPLE) * VAE_DOWNSAMPLE;
+    const height = Math.round(hPixelAligned / VAE_DOWNSAMPLE) * VAE_DOWNSAMPLE;
+    return { width, height };
+};
+
+/**
  * Computes the upscaled pixel size, mirroring the full chain:
  * ResolutionSelector (base res) → base aspect ratio → the upscaler's
- * MEGAPIXELS formula (aspect-ratio-preserving, aligned to 32, snapped to the
- * VAE grid of 16). This is a static computation so it does not create a
+ * MEGAPIXELS formula. This is a static computation so it does not create a
  * dependency on the runtime `:upscale` output (which would cycle back through
  * the reference node).
  */
@@ -82,16 +102,50 @@ export const computeUpscaledPixelSize = (
 ): { width: number; height: number } => {
     const { w: wRatio, h: hRatio } = parseAspectRatio(aspectRatio);
     const base = computeBaseResolution(wRatio, hRatio, baseMP, multiple);
-    const aspect = base.width / base.height;
-    const targetPixels = targetMP * 1024 * 1024;
-    const hPixelTarget = Math.sqrt(targetPixels / aspect);
-    const wPixelTarget = hPixelTarget * aspect;
-    const align = 32;
-    const wPixelAligned = Math.round(wPixelTarget / align) * align;
-    const hPixelAligned = Math.round(hPixelTarget / align) * align;
-    const width = Math.round(wPixelAligned / VAE_DOWNSAMPLE) * VAE_DOWNSAMPLE;
-    const height = Math.round(hPixelAligned / VAE_DOWNSAMPLE) * VAE_DOWNSAMPLE;
-    return { width, height };
+    return computeUpscaledSizeFromAspect(base.width / base.height, targetMP);
+};
+
+/**
+ * The upscaled pixel size when the base pass runs at a hand-picked canvas
+ * (the custom-resolution control) instead of the aspect + megapixels pair: the
+ * custom size — rounded to the H3 multiple of 32, exactly as
+ * `applyMiniMaxH3CustomResolution` does — decides the aspect, the target
+ * megapixels the scale.
+ */
+export const computeUpscaledPixelSizeFromCustom = (
+    width: number,
+    height: number,
+    targetMP: number,
+): { width: number; height: number } =>
+    computeUpscaledSizeFromAspect(
+        snapH3Size(width) / snapH3Size(height),
+        targetMP,
+    );
+
+/**
+ * The upscaled pixel size for whichever base the run actually uses: the custom
+ * canvas when its toggle is on, the aspect + megapixels pair otherwise. Both
+ * sampling passes and the anchor re-apply need the same number, so it lives in
+ * one place.
+ */
+const computeUpscaledSize = (
+    values: TSecondGuiderValues,
+    multiple: number,
+): { width: number; height: number } => {
+    const custom = values.customResolution;
+    if (custom && custom.width && custom.height) {
+        return computeUpscaledPixelSizeFromCustom(
+            custom.width,
+            custom.height,
+            values.targetMP ?? 1,
+        );
+    }
+    return computeUpscaledPixelSize(
+        values.aspectRatio,
+        values.baseMP ?? 0.4,
+        multiple,
+        values.targetMP ?? 1,
+    );
 };
 
 const STEPS_SIGMAS: Record<number, string> = {
@@ -113,6 +167,12 @@ export type TSecondGuiderValues = {
     aspectRatio?: string;
     /** The base-resolution megapixels (the `megapixels` control). */
     baseMP?: number;
+    /**
+     * The custom-resolution canvas (the `custom_resolution` control) when its
+     * toggle is on: the base the upscaled size derives from instead of the
+     * aspect ratio + megapixels pair.
+     */
+    customResolution?: { width: number; height: number };
     /** The latent-upscale target megapixels. */
     targetMP?: number;
     /**
@@ -201,12 +261,7 @@ export const buildSecondGuider = (
         const multiple =
             ((resSelID &&
                 api[resSelID as string]?.inputs?.multiple) as number) || 32;
-        const upSize = computeUpscaledPixelSize(
-            values.aspectRatio,
-            values.baseMP ?? 0.4,
-            multiple,
-            values.targetMP ?? 1,
-        );
+        const upSize = computeUpscaledSize(values, multiple);
         const newRefID = getFreeNodeId(api) + '';
         const newRefInputs: Record<string, any> = {
             prompt: refNode.inputs.prompt,
@@ -442,12 +497,7 @@ export const applyLatentUpscale = (
             const multiple =
                 ((resSelID &&
                     api[resSelID as string]?.inputs?.multiple) as number) || 32;
-            const upSize = computeUpscaledPixelSize(
-                values.aspectRatio,
-                values.baseMP ?? 0.4,
-                multiple,
-                values.targetMP ?? 1,
-            );
+            const upSize = computeUpscaledSize(values, multiple);
             const sources = new Map<(typeof plan.regions)[number], NodeRef>();
             plan.regions.forEach((region) => {
                 const entry = latentEntries.find(

@@ -8,7 +8,9 @@ import { GridBottom, GridLeft, GridRight, Layout } from '../../controls/Layout';
 import { LengthInput } from '../../controls/LengthSlider';
 import { MiniMaxH3LatentUpscale } from '../../controls/MiniMaxH3LatentUpscale';
 import { H3SparseAttention } from '../../controls/H3SparseAttention';
+import { MiniMaxH3CustomResolution } from '../../controls/MiniMaxH3CustomResolution';
 import { MiniMaxH3ResolutionSelector } from '../../controls/MiniMaxH3ResolutionSelector';
+import { UseResolutionButton } from '../../controls/UseResolutionButton';
 import { MiniMaxH3Steps } from '../../controls/MiniMaxH3Steps';
 import { TurboPDDToggle } from '../../controls/TurboPDDToggle';
 import { MiniMaxH3SpectrumControls } from '../../controls/MiniMaxH3SpectrumControls';
@@ -223,6 +225,7 @@ const ReferenceImages = ({ name }: { name: string }) => {
             targetFieldName='image'
         >
             <FileUpload name='image' label='image' type={UploadType.IMAGE} />
+            <UseResolutionButton name='image' />
             <KeyframeControl name='keyframe' />
             <ReferenceControl name='reference' />
         </ArrayInput>
@@ -286,6 +289,7 @@ const ReferenceVideos = ({ name }: { name: string }) => {
             targetFieldName='video'
         >
             <FileUpload name='video' label='video' type={UploadType.VIDEO} />
+            <UseResolutionButton name='video' />
             <ToggleInput name='no_audio' label='no_audio' />
             <Box display='flex' flexWrap='wrap' alignItems='center' gap={4}>
                 <LengthInput
@@ -398,6 +402,10 @@ const Content = () => {
     const pddHandler = useMiniMaxH3PDDHandler();
     const transformFirstMessage = useMiniMaxH3FirstMessageTransform();
     const length = useWatch({ name: 'length', defaultValue: 5 });
+    const customResolutionEnabled = useWatch({
+        name: 'custom_resolution.enabled',
+        defaultValue: false,
+    });
     const systemPrompt =
         length === 0 ? miniMaxH3R2VImageSystemPrompt : miniMaxH3R2VSystemPrompt;
     useRegisterHandler({ name: 'turbo', handler: turboHandler });
@@ -448,18 +456,23 @@ const Content = () => {
                     ]}
                     transformFirstMessage={transformFirstMessage}
                 />
-                <MiniMaxH3ResolutionSelector
-                    name='aspect_ratio'
-                    defaultValue='16:9 (Widescreen)'
-                />
-                <SliderInput
-                    name='megapixels'
-                    label='size_mp'
-                    defaultValue={0.4}
-                    min={0.1}
-                    max={2}
-                    step={0.01}
-                />
+                <MiniMaxH3CustomResolution />
+                {!customResolutionEnabled && (
+                    <>
+                        <MiniMaxH3ResolutionSelector
+                            name='aspect_ratio'
+                            defaultValue='16:9 (Widescreen)'
+                        />
+                        <SliderInput
+                            name='megapixels'
+                            label='size_mp'
+                            defaultValue={0.4}
+                            min={0.1}
+                            max={2}
+                            step={0.01}
+                        />
+                    </>
+                )}
                 <LengthControl />
                 <MiniMaxH3Steps />
                 <TurboPDDToggle />

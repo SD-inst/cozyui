@@ -5,7 +5,9 @@ import { GenerateButton } from '../../controls/GenerateButton';
 import { GridBottom, GridLeft, GridRight, Layout } from '../../controls/Layout';
 import { MiniMaxH3LatentUpscale } from '../../controls/MiniMaxH3LatentUpscale';
 import { H3SparseAttention } from '../../controls/H3SparseAttention';
+import { MiniMaxH3CustomResolution } from '../../controls/MiniMaxH3CustomResolution';
 import { MiniMaxH3ResolutionSelector } from '../../controls/MiniMaxH3ResolutionSelector';
+import { UseResolutionButton } from '../../controls/UseResolutionButton';
 import { MiniMaxH3Steps } from '../../controls/MiniMaxH3Steps';
 import { TurboPDDToggle } from '../../controls/TurboPDDToggle';
 import { VideoInterpolationSlider } from '../../controls/VideoInterpolationSlider';
@@ -68,7 +70,13 @@ const ImageFrameInput = ({ name }: { name: string }) => {
         },
     );
     useRegisterHandler({ name, handler });
-    return <FileUpload name={name} type={UploadType.IMAGE} />;
+    return (
+        <FileUpload
+            name={name}
+            type={UploadType.IMAGE}
+            extraActions={<UseResolutionButton name={name} />}
+        />
+    );
 };
 
 const Content = () => {
@@ -76,6 +84,10 @@ const Content = () => {
     const pddHandler = useMiniMaxH3PDDHandler();
     const transformFirstMessage = useMiniMaxH3I2VFirstMessageTransform();
     const length = useWatch({ name: 'length', defaultValue: 5 });
+    const customResolutionEnabled = useWatch({
+        name: 'custom_resolution.enabled',
+        defaultValue: false,
+    });
     const systemPrompt =
         length === 0 ? miniMaxH3I2VImageSystemPrompt : miniMaxH3I2VSystemPrompt;
     useRegisterHandler({ name: 'turbo', handler: turboHandler });
@@ -103,18 +115,23 @@ const Content = () => {
                     ]}
                     transformFirstMessage={transformFirstMessage}
                 />
-                <MiniMaxH3ResolutionSelector
-                    name='aspect_ratio'
-                    defaultValue='16:9 (Widescreen)'
-                />
-                <SliderInput
-                    name='megapixels'
-                    label='size_mp'
-                    defaultValue={0.4}
-                    min={0.1}
-                    max={2}
-                    step={0.01}
-                />
+                <MiniMaxH3CustomResolution />
+                {!customResolutionEnabled && (
+                    <>
+                        <MiniMaxH3ResolutionSelector
+                            name='aspect_ratio'
+                            defaultValue='16:9 (Widescreen)'
+                        />
+                        <SliderInput
+                            name='megapixels'
+                            label='size_mp'
+                            defaultValue={0.4}
+                            min={0.1}
+                            max={2}
+                            step={0.01}
+                        />
+                    </>
+                )}
                 <SliderInput
                     name='length'
                     label='length'

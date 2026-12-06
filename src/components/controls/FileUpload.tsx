@@ -8,7 +8,7 @@ import {
     useEventCallback,
 } from '@mui/material';
 import { useMutation } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Accept, useDropzone } from 'react-dropzone';
 import { useController } from 'react-hook-form';
 import toast from 'react-hot-toast';
@@ -55,12 +55,15 @@ export const FileUpload = ({
     type = UploadType.IMAGE,
     onUpload,
     extraHandler,
+    extraActions,
     ...props
 }: {
     name: string;
     label?: string;
     type?: UploadType;
     onUpload?: (file: File) => void;
+    /** Rendered between the crop and reset buttons, inside the upload column. */
+    extraActions?: ReactNode;
     extraHandler?: (
         api: Workflow,
         value: string,
@@ -331,15 +334,25 @@ export const FileUpload = ({
                     </>
                 )}
             </Box>
-            {field.value && filetype === UploadType.IMAGE && (
-                <Button
-                    size='small'
-                    startIcon={<ContentCut />}
-                    onClick={() => setCropOpen(true)}
-                    sx={{ mt: 2, width: 100, alignSelf: 'center' }}
+            {field.value && (filetype === UploadType.IMAGE || extraActions) && (
+                <Box
+                    display='flex'
+                    justifyContent='center'
+                    alignItems='center'
+                    gap={1}
+                    sx={{ mt: 2 }}
                 >
-                    {tr('controls.crop')}
-                </Button>
+                    {filetype === UploadType.IMAGE && (
+                        <Button
+                            size='small'
+                            startIcon={<ContentCut />}
+                            onClick={() => setCropOpen(true)}
+                        >
+                            {tr('controls.crop')}
+                        </Button>
+                    )}
+                    {extraActions}
+                </Box>
             )}
             {field.value && (
                 <Button

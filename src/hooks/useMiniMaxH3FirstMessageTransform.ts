@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 import { useWatch } from 'react-hook-form';
+import { reduceAspect } from '../utils/aspect';
 import {
     formatRefModsLine,
     useRefModsForChat,
@@ -11,7 +12,16 @@ export const useMiniMaxH3FirstMessageTransform = () => {
         name: 'aspect_ratio',
         defaultValue: '16:9 (Widescreen)',
     });
-    const aspect = aspectRatio.split(' ')[0];
+    // With the custom-resolution toggle on, the canvas is the picked size, not
+    // the aspect list — the caption is composed for that shape, so the chat is
+    // told its reduced W:H.
+    const customResolution = useWatch({ name: 'custom_resolution' });
+    const aspect =
+        customResolution?.enabled &&
+        customResolution.width &&
+        customResolution.height
+            ? reduceAspect(customResolution.width, customResolution.height)
+            : aspectRatio.split(' ')[0];
     // Ref mods are attached first, so their image positions are 1-based from
     // their own index (no offset).
     const refMods = useRefModsForChat('refmods');

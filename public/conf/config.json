@@ -4182,6 +4182,11 @@
                     "id": "115",
                     "field": "megapixels"
                 },
+                "custom_resolution": {
+                    "id": "handle",
+                    "resolution_node_id": "115",
+                    "order": 300
+                },
                 "length": {
                     "id": "105:111",
                     "field": "value"
@@ -4360,6 +4365,11 @@
                 "megapixels": {
                     "id": "115",
                     "field": "megapixels"
+                },
+                "custom_resolution": {
+                    "id": "handle",
+                    "resolution_node_id": "115",
+                    "order": 300
                 },
                 "length": {
                     "id": "105:111",

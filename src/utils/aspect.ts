@@ -34,6 +34,18 @@ export const aspectRatio = (label: string): number => {
     return found ? found.w / found.h : 1;
 };
 
+// The reduced "W:H" text for a pair of pixel sizes ('1920','1080' -> '16:9'),
+// for prompts that want the canvas shape without the absolute resolution. A
+// missing or non-positive side falls back to the other side's square ratio.
+export const reduceAspect = (width: number, height: number): string => {
+    if (!width || !height || width <= 0 || height <= 0) {
+        return '1:1';
+    }
+    const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
+    const r = gcd(width, height) || 1;
+    return `${width / r}:${height / r}`;
+};
+
 // The choice whose ratio is closest to `ratio` (w/h).
 export const closestAspect = (ratio: number): string => {
     let best = ASPECT_CHOICES[0];
