@@ -405,3 +405,99 @@ describe('ensureUploadStoreReady', () => {
         expect(await store.lookupUpload('kept.png')).toBeDefined();
     });
 });
+
+describe('getFileForBackup', () => {
+    const apiUrl = 'http://localhost:8188';
+
+    beforeEach(async () => {
+        await db.uploads.clear();
+        await db.uploadAliases.clear();
+        await db.formState.clear();
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    // A `/api/view` GET, as `getFileFromServer` consumes it.
+    const serverFetch = (present: boolean) =>
+        vi.fn(() =>
+            Promise.resolve(
+                present
+                    ? {
+                          ok: true,
+                          status: 200,
+                          blob: () =>
+                              Promise.resolve(
+                                  new Blob(['bytes'], { type: 'image/png' }),
+                              ),
+                      }
+                    : { ok: false, status: 404 },
+            ),
+        );
+
+    it('backs up from the local copy without touching the server', async () => {
+        await db.uploads.put({
+            id: '1700000001000_cat.png',
+            filename: '1700000001000_cat.png',
+            file: file('cat.png'),
+            size: 'bytes'.length,
+            lastUsedAt: Date.now(),
+        });
+        // The server lost the file the moment its input folder was emptied; a
+        // save that asked it for the bytes would report the file lost while the
+        // next page refresh re-uploaded it from this very store.
+        const fetchMock = serverFetch(false);
+        vi.stubGlobal('fetch', fetchMock);
+
+        const store = await freshStore();
+        expect(
+            await store.getFileForBackup('1700000001000_cat.png', apiUrl),
+        ).toBeDefined();
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('backs up a name whose bytes live under another name', async () => {
+        await db.uploads.put({
+            id: '1700000001100_cat.png',
+            filename: '1700000001100_cat.png',
+            file: file('cat.png'),
+            size: 'bytes'.length,
+            lastUsedAt: Date.now(),
+        });
+        await renameUpload('1700000001100_cat.png', '1700000001101_cat.png');
+        const fetchMock = serverFetch(false);
+        vi.stubGlobal('fetch', fetchMock);
+
+        // The dead name is what a stored form value still holds; the alias table
+        // is what says the bytes behind it never moved.
+        const store = await freshStore();
+        expect(
+            await store.getFileForBackup('1700000001100_cat.png', apiUrl),
+        ).toBeDefined();
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('downloads a file the store has never seen', async () => {
+        const fetchMock = serverFetch(true);
+        vi.stubGlobal('fetch', fetchMock);
+
+        const store = await freshStore();
+        expect(
+            await store.getFileForBackup('1700000001200_cat.png', apiUrl),
+        ).toBeDefined();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports a file neither side has', async () => {
+        vi.stubGlobal('fetch', serverFetch(false));
+
+        const store = await freshStore();
+        // The class has to come from the reloaded graph: `freshStore` resets the
+        // modules, so the statically imported one is a different identity.
+        const { FileMissingError } = await import('../api/files');
+        await expect(
+            store.getFileForBackup('1700000001300_cat.png', apiUrl),
+        ).rejects.toBeInstanceOf(FileMissingError);
+    });
+});

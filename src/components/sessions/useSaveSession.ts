@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import toast from 'react-hot-toast';
 import { useFormContext } from 'react-hook-form';
-import { FileMissingError, getFileFromServer } from '../../api/files';
+import { FileMissingError } from '../../api/files';
 import { useApiURL } from '../../hooks/useApiURL';
 import { useSetDefaults } from '../../hooks/useSetDefaults';
 import { useTabName } from '../contexts/TabContext';
@@ -11,11 +11,13 @@ import { useAppDispatch } from '../../redux/hooks';
 import { reloadChat } from '../../redux/chat';
 import { filterFormValues } from '../../utils/filterFormValues';
 import { EXCLUDE_FIELDS, walkMediaFields } from '../../utils/mediaFields';
+import { getFileForBackup } from '../../utils/uploadStore';
 import { defaultSessionName, saveSession } from './session';
 
 // Creates a session: snapshots the current form values, its chat, and backs up
-// its media files (fetched from the server), then resets the form and chat so
-// the user can experiment with a different set of settings.
+// its media files (from the local copy when there is one, from the server
+// otherwise), then resets the form and chat so the user can experiment with a
+// different set of settings.
 export const useSaveSession = () => {
     const apiUrl = useApiURL();
     const tr = useTranslate();
@@ -45,7 +47,7 @@ export const useSaveSession = () => {
             await Promise.all(
                 refs.map(async (ref) => {
                     try {
-                        const file = await getFileFromServer(
+                        const file = await getFileForBackup(
                             ref.filename,
                             apiUrl,
                         );

@@ -1,12 +1,13 @@
 import { useContext, useState } from 'react';
 import { clone } from 'lodash-es';
 import toast from 'react-hot-toast';
-import { FileMissingError, getFileFromServer } from '../../api/files';
+import { FileMissingError } from '../../api/files';
 import { useApiURL } from '../../hooks/useApiURL';
 import { useCurrentTab } from '../../hooks/useCurrentTab';
 import { useTranslate } from '../../i18n/I18nContext';
 import { genId } from '../../utils/id';
 import { filterFormValues } from '../../utils/filterFormValues';
+import { getFileForBackup } from '../../utils/uploadStore';
 import { WorkflowTabsContext } from '../contexts/WorkflowTabsContext';
 import {
     DEFAULT_OFF_FIELDS,
@@ -69,7 +70,7 @@ export const useSavePreset = () => {
                         included: true,
                     };
                     try {
-                        row.file = await getFileFromServer(ref.filename, apiUrl);
+                        row.file = await getFileForBackup(ref.filename, apiUrl);
                     } catch (e) {
                         row.error =
                             e instanceof FileMissingError

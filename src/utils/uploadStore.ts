@@ -19,7 +19,7 @@
 // naming a file — a history entry, an Undo, or a tab the user has not opened
 // in a week can all ask for that name again, and the store cannot tell those
 // apart from a deliberate removal.
-import { uploadToInputDir } from '../api/files';
+import { getFileFromServer, uploadToInputDir } from '../api/files';
 import { get } from 'lodash-es';
 import { settings } from '../hooks/settings';
 import { sha256Hex } from './contentHash';
@@ -413,6 +413,31 @@ export const uploadInputFile = async (
     );
     await registerUpload(uploaded.name, file, meta).catch(() => false);
     return uploaded;
+};
+
+// The bytes to keep a copy of `filename` from, for anything that stores a
+// snapshot of a form — a session or a preset. Our own copy comes first: the
+// server's input folder is the half that does not survive, and a save that
+// insisted on downloading would report the file lost while the next page
+// refresh re-uploads it from this very store. Which copy ends up in the
+// snapshot is immaterial — a server name is minted per upload and never reused,
+// so the two hold the same content — and the local one costs no network, which
+// also means a save never wakes a container the user did not ask to wake.
+// A name with no copy of its own still resolves through its alias, so a file
+// that outlived its name gets backed up too.
+// `FileMissingError` comes out when neither side has the file, and any other
+// fetch failure propagates, so callers keep telling "gone" from "could not
+// download".
+export const getFileForBackup = async (
+    filename: string,
+    apiUrl: string,
+): Promise<File> => {
+    await ensureUploadStoreReady();
+    const local = await lookupUpload(filename);
+    if (local) {
+        return local;
+    }
+    return getFileFromServer(filename, apiUrl);
 };
 
 // One-time move off the pre-v13 key scheme, where a backup was keyed by form
