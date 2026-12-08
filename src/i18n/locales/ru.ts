@@ -657,9 +657,24 @@ const translation = {
         confirm_filtered:
             'Применён текущий фильтр — будет выгружена только отфильтрованная часть.',
         exported: 'Экспортировано: %{n}',
+        domains_title: 'Экспорт',
+        domains_hint: 'Выберите, что положить в архив.',
+        select_all: 'Выбрать всё',
+        unselect_all: 'Снять выбор',
+        domain_presets: 'Пресеты',
+        domain_sessions: 'Сессии',
+        domain_refmods: 'Референс-моды',
+        domain_tags: 'Свои теги',
+        domain_settings: 'Настройки',
+        domain_history: 'История',
     },
     import: {
         imported: 'Импортировано: %{n}',
+        domains_title: 'Импорт',
+        domains_hint:
+            'Архив содержит сразу несколько разделов — выберите, что импортировать.',
+        no_domains:
+            'В архиве нет ничего, что эта версия умеет импортировать.',
     },
     moss_bb: {
         edit: 'Ограничивающие рамки',

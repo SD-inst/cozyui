@@ -6,8 +6,7 @@ import { useBooleanSetting } from '../../hooks/useSetting';
 import { useTranslate } from '../../i18n/I18nContext';
 import { autoscrollSlotProps } from '../controls/utils';
 import { SectionAccordion } from '../controls/SectionAccordion';
-import { ExportImport } from '../export/ExportImport';
-import { collectSettings } from '../../utils/export/domain';
+import { DomainsExportImport } from '../export/DomainsExportImport';
 import { ClearHistoryButton } from '../history/ClearHistoryButton';
 import { LanguageSelect } from './LanguageSelect';
 import { LLMSettings } from './LLMSettings';
@@ -34,9 +33,7 @@ export const AppSettings = () => {
     return (
         <SectionAccordion
             label='controls.settings'
-            summaryActions={
-                <ExportImport domain='settings' collect={collectSettings} />
-            }
+            summaryActions={<DomainsExportImport />}
             slotProps={autoscrollSlotProps(ref)}
             detailsRef={ref}
             icon={<Settings sx={{ mr: 1 }} />}

@@ -657,9 +657,24 @@ const translation = {
         confirm_filtered:
             'The current filter is applied — only the filtered subset will be exported.',
         exported: 'Exported %{n} item(s)',
+        domains_title: 'Export',
+        domains_hint: 'Choose what to put in the archive.',
+        select_all: 'Select all',
+        unselect_all: 'Deselect all',
+        domain_presets: 'Presets',
+        domain_sessions: 'Sessions',
+        domain_refmods: 'RefMods',
+        domain_tags: 'Custom tags',
+        domain_settings: 'Settings',
+        domain_history: 'History',
     },
     import: {
         imported: 'Imported %{n} item(s)',
+        domains_title: 'Import',
+        domains_hint:
+            'The archive holds more than one of these — choose which to import.',
+        no_domains:
+            'The archive holds nothing this version knows how to import.',
     },
     moss_bb: {
         edit: 'Bounding Boxes',

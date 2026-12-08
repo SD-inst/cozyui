@@ -4,6 +4,9 @@ import { db } from '../../components/history/db';
 import {
     collectPresets,
     collectHistory,
+    collectTags,
+    collectDomains,
+    recordsPerDomain,
     restore,
 } from './domain';
 import { hoistBlobs } from './format';
@@ -17,7 +20,7 @@ import {
 } from './format';
 
 const makeArchive = async (
-    domain: Domain,
+    domains: Domain[],
     records: RawRecord[],
 ): Promise<File> => {
     const { records: hoisted, files } = await hoistBlobs(records);
@@ -25,7 +28,7 @@ const makeArchive = async (
         format: EXPORT_FORMAT,
         version: EXPORT_VERSION,
         created: 0,
-        domain,
+        domains,
         count: records.length,
         records: hoisted,
         files: [...files.values()].map(
@@ -33,8 +36,23 @@ const makeArchive = async (
         ),
     };
     const blob = await buildArchive(manifest, files);
-    return new File([blob], `${domain}.zip`);
+    return new File([blob], `${domains.join('+')}.zip`);
 };
+
+const importArchive = async (
+    zip: File,
+    domains?: Domain[],
+): Promise<number> => {
+    const { manifest, files } = await readArchive(zip);
+    return restore({ manifest, records: manifest.records, files, domains });
+};
+
+const tag = (name: string, alias: string[]) => ({
+    name,
+    alias,
+    index: [name.split(' ')[0], ...alias],
+    updatedAt: 1,
+});
 
 // These tests exercise the collect → serialize → deserialize → restore
 // pipeline and the domain routing (parent + file children, history
@@ -52,6 +70,7 @@ describe('domain collect → archive → restore round-trip', () => {
             db.taskResults.clear(),
             db.presets.clear(),
             db.presetFiles.clear(),
+            db.customTags.clear(),
         ]);
     });
 
@@ -73,18 +92,13 @@ describe('domain collect → archive → restore round-trip', () => {
 
         const records = await collectPresets([presetId]);
         expect(records).toHaveLength(2); // parent + its file
-        const zip = await makeArchive('presets', records);
+        const zip = await makeArchive(['presets'], records);
 
         // Wipe, then import the archive back.
         await db.presetFiles.where('preset').equals(presetId).delete();
         await db.presets.delete(presetId);
 
-        const { manifest, files } = await readArchive(zip);
-        const n = await restore({
-            manifest,
-            records: manifest.records,
-            files,
-        });
+        const n = await importArchive(zip);
         expect(n).toBe(2);
 
         expect((await db.presets.get(presetId))?.name).toBe('My preset');
@@ -93,12 +107,7 @@ describe('domain collect → archive → restore round-trip', () => {
         expect(rf?.preset).toBe(presetId);
 
         // Re-import the same archive: idempotent (same ids, no duplicates).
-        const again = await readArchive(zip);
-        await restore({
-            manifest: again.manifest,
-            records: again.manifest.records,
-            files: again.files,
-        });
+        await importArchive(zip);
         expect(await db.presets.count()).toBe(1);
         expect(
             await db.presetFiles.where('preset').equals(presetId).count(),
@@ -119,12 +128,81 @@ describe('domain collect → archive → restore round-trip', () => {
         expect(before).toBe(1);
 
         const records = await collectHistory();
-        const zip = await makeArchive('history', records);
+        const zip = await makeArchive(['history'], records);
 
         // Import into the same db (no wipe): the record is appended.
-        const { manifest, files } = await readArchive(zip);
-        await restore({ manifest, records: manifest.records, files });
+        await importArchive(zip);
 
         expect(await db.taskResults.count()).toBe(before + 1);
+    });
+
+    it('tags: a tag round-trips, and re-import replaces the tag of that name', async () => {
+        await db.customTags.add(tag('single static shot', ['sss']));
+        const zip = await makeArchive(['tags'], await collectTags());
+
+        await db.customTags.put(tag('single static shot', ['sss', 'ssshot']));
+        expect(await importArchive(zip)).toBe(1);
+
+        // The archive's version won: the name is the key, so a tag is carried
+        // over rather than duplicated next to the one it updates.
+        expect(await db.customTags.count()).toBe(1);
+        expect(await db.customTags.get('single static shot')).toMatchObject({
+            alias: ['sss'],
+        });
+    });
+
+    it('several domains travel in one archive and only the chosen ones are written', async () => {
+        await db.presets.add({
+            id: 'p1',
+            name: 'My preset',
+            tab: 't2i',
+            values: '{}',
+            timestamp: 1,
+        });
+        await db.customTags.add(tag('single static shot', ['sss']));
+
+        const records = await collectDomains(['presets', 'tags']);
+        expect(records).toHaveLength(2);
+        expect(recordsPerDomain(records)).toEqual({
+            presets: 1,
+            tags: 1,
+        });
+        const zip = await makeArchive(['presets', 'tags'], records);
+
+        await db.presets.clear();
+        await db.customTags.clear();
+
+        // The user unchecks presets: only their own tags come back.
+        expect(await importArchive(zip, ['tags'])).toBe(1);
+        expect(await db.customTags.count()).toBe(1);
+        expect(await db.presets.count()).toBe(0);
+
+        // Asked for everything, the same archive writes everything.
+        expect(await importArchive(zip)).toBe(2);
+        expect(await db.presets.count()).toBe(1);
+    });
+
+    it('an archive that names its domain the old way still imports', async () => {
+        await db.customTags.add(tag('single static shot', ['sss']));
+        const records = await collectTags();
+        const { records: hoisted, files } = await hoistBlobs(records);
+        // A v1 manifest: one `domain`, no `domains` list.
+        const manifest = {
+            format: EXPORT_FORMAT,
+            version: 1,
+            created: 0,
+            domain: 'tags' as Domain,
+            count: records.length,
+            records: hoisted,
+            files: [] as Manifest['files'],
+        };
+        const zip = new File(
+            [await buildArchive(manifest as unknown as Manifest, files)],
+            'tags.zip',
+        );
+
+        await db.customTags.clear();
+        expect(await importArchive(zip)).toBe(1);
+        expect(await db.customTags.count()).toBe(1);
     });
 });

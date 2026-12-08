@@ -1,6 +1,12 @@
 import { genId } from '../id';
 
-export type Domain = 'history' | 'presets' | 'sessions' | 'refmods' | 'settings';
+export type Domain =
+    | 'history'
+    | 'presets'
+    | 'sessions'
+    | 'refmods'
+    | 'settings'
+    | 'tags';
 
 // A de-serialized table row: which table it belongs to, its primary key, and
 // its value. While collecting, blob fields in `value` are live Blob/File
@@ -25,14 +31,26 @@ export interface Manifest {
     format: 'cozyui-export';
     version: number;
     created: number;
-    domain: Domain;
+    // What the archive holds. More than one domain is what makes the importer
+    // ask the user which of them to write.
+    domains: Domain[];
+    // A v1 archive named its one domain instead; kept only so those archives
+    // still read — see `manifestDomains`.
+    domain?: Domain;
     count: number; // number of top-level records exported
     records: Array<{ table: string; key: string | number; value: any }>;
     files: Array<{ id: string; filename: string; type: string; size: number }>;
 }
 
 export const EXPORT_FORMAT = 'cozyui-export';
-export const EXPORT_VERSION = 1;
+export const EXPORT_VERSION = 2;
+
+// Which domains an archive carries, for both the current format and the one
+// that predates multi-domain archives.
+export const manifestDomains = (manifest: {
+    domains?: Domain[];
+    domain?: Domain;
+}): Domain[] => manifest.domains ?? (manifest.domain ? [manifest.domain] : []);
 
 // Build a safe, informative archive filename. Uses the asset's own name when
 // one is available (so you can tell what's inside), otherwise a fallback

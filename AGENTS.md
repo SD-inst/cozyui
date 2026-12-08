@@ -408,7 +408,6 @@ Uses **Dexie** (IndexedDB wrapper) for local storage.
 | [`HistoryCard.tsx`](src/components/history/HistoryCard.tsx) | Single history item |
 | [`HistoryCardContent.tsx`](src/components/history/HistoryCardContent.tsx) | Card content (params preview) |
 | [`filter.ts`](src/components/history/filter.ts) | Filter logic |
-| [`ImportExport.tsx`](src/components/history/ImportExport.tsx) | Import/export history |
 
 ### Dexie filtering patterns — IMPORTANT
 
@@ -464,6 +463,31 @@ const [url, setUrl] = useSettingEditor(settings.llm_url);
 Numeric settings use [`SettingNumber`](src/components/settings/SettingNumber.tsx), which leaves the text alone while the user types and settles when the field is left: a value outside the declared `min`/`max` is clamped, an empty or unparseable box falls back to the default. Settings are stored as text, so the row can also arrive holding junk — from a settings import, from an older build — and a consumer left to guess reads a negative retention as "delete sooner" while it behaves as "keep forever". Read-only consumers use `useNumberSetting`, which likewise reads a blank or unparseable row as the default instead of handing over a `NaN` that compares false against everything; the range stays the field's business, since the hook has no way to know one. The browser's number behavior (range, spinner step) belongs on `slotProps.htmlInput`: `slotProps.input` is the wrapper component and puts those attributes on its `<div>`.
 
 To test caret behavior, the keystroke must reach React's value tracker: set the value through the prototype setter (`Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, …)`) and only then `fireEvent.change(input)` — assigning `input.value` directly is invisible to React, and the test silently passes without any `onChange` running. See [`src/hooks/useSetting.test.tsx`](src/hooks/useSetting.test.tsx).
+
+---
+
+## Export and import
+
+What the user has built travels between installations as a `.zip`: one `export.json` (the manifest, deflated) plus `files/<uuid>` for every binary payload. The mechanism is in [`src/utils/export/`](src/utils/export/), the controls in [`src/components/export/`](src/components/export/).
+
+| File | Purpose |
+|------|---------|
+| [`format.ts`](src/utils/export/format.ts) | The archive format: `Manifest`, `RawRecord`, blob hoisting (`{ $file: uuid }` tokens ↔ `File`), `manifestDomains` |
+| [`archive.ts`](src/utils/export/archive.ts) | The zip itself — fflate streamed out entry by entry, media stored and JSON deflated (see `policyFor`) |
+| [`domain.ts`](src/utils/export/domain.ts) | The domain registry and the collect → restore pipeline |
+| [`ExportMenu.tsx`](src/components/export/ExportMenu.tsx) | The shell every control shows: a "more" menu, the hidden file input, the progress shade |
+| [`ExportImport.tsx`](src/components/export/ExportImport.tsx) | One panel's own domain, exported as the panel currently stands |
+| [`DomainsExportImport.tsx`](src/components/export/DomainsExportImport.tsx) | Settings: one archive carrying a choice of domains |
+| [`DomainPicker.tsx`](src/components/export/DomainPicker.tsx) | The checkbox dialog both of them show |
+| [`ExportItemButton.tsx`](src/components/export/ExportItemButton.tsx) | A single preset / session / refmod, quiet and quick |
+
+**A domain is one entry in `DOMAINS` — IMPORTANT.**
+[`domain.ts`](src/utils/export/domain.ts) holds the registry: the tables it owns (parent first, then its file children), how to `collect` its records, how to `count` its items, and whether the export dialog offers it switched on. The dialogs, the exporter and the importer read everything from there, so a new section is one entry plus its label — and adding a domain means all three at once: an `export.domain_<id>` string in **both** locales, and the `export.domain_${domain}` entry of the `dynamicDomains` ledger in [`translationKeys.test.ts`](src/i18n/translationKeys.test.ts), which fails until the new key is listed there. `DOMAIN_ORDER` is the order they are listed in everywhere.
+
+**An archive names the domains it carries, and writes only the ones asked for.**
+`Manifest.domains` is a list, so one zip carries several sections; `restore` routes every record back to its domain (`domainOfTable`) and skips the ones the user did not pick. An archive written before this — which named a single `domain` — still reads, through `manifestDomains`. Exporting from Settings asks what to put in with everything switched on except history (`defaultOn`: it carries the generated files and dwarfs the rest), and the same dialog answers an import that found more than one domain in the archive; an archive holding a single domain imports without a question. A panel's own Import fixes the domain instead: an archive that does not contain it is refused. The counts next to the names come from the archive (`recordsPerDomain`, parent rows only), not from the database — the archive is what is about to be written.
+
+**Writing back is per-table, not per-archive.** History is additive (`id` dropped, so a re-import appends); every other domain is keyed by its own id, so importing the same archive twice leaves one copy. `customTags` is keyed by the tag name — the phrase the completion inserts — so a re-import updates the tag rather than parking a second one next to it.
 
 ---
 

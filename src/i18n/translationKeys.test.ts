@@ -277,6 +277,18 @@ const rawDynamicDomains: Record<
                 'presets.collect_failed',
             ],
         },
+    // The archive domains named in the export/import dialogs — the closed set
+    // of the registry in `utils/export/domain.ts`.
+    'export.domain_${domain}': {
+        keys: [
+            'export.domain_presets',
+            'export.domain_sessions',
+            'export.domain_refmods',
+            'export.domain_tags',
+            'export.domain_settings',
+            'export.domain_history',
+        ],
+    },
     // GenerateButton's text prop; no caller overrides the default today.
     'controls.${text}': { keys: ['controls.generate'] },
     'help.${props.title}': {

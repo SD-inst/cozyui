@@ -40,7 +40,7 @@ describe('buildArchive / readArchive round-trip', () => {
             format: EXPORT_FORMAT,
             version: EXPORT_VERSION,
             created: 123,
-            domain: 'refmods',
+            domains: ['refmods'],
             count: 1,
             records: [
                 {
@@ -81,7 +81,7 @@ describe('buildArchive / readArchive round-trip', () => {
             new File([blob], 'archive.zip'),
         );
         expect(back.format).toBe('cozyui-export');
-        expect(back.domain).toBe('refmods');
+        expect(back.domains).toEqual(['refmods']);
         expect(back.count).toBe(1);
         expect(back.records).toEqual(manifest.records);
 

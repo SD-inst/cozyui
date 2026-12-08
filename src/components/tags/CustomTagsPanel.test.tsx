@@ -10,8 +10,10 @@ beforeAll(() => {
     Element.prototype.scrollIntoView = vi.fn();
 });
 
-/** Open the accordion, which is where its content first mounts. */
-const expand = () => fireEvent.click(screen.getByRole('button'));
+/** Open the accordion, which is where its content first mounts. Named,
+ *  because the summary also carries the export/import button. */
+const expand = () =>
+    fireEvent.click(screen.getByRole('button', { name: /Custom tags/i }));
 
 const fill = (label: string, value: string) => {
     const field = screen.getByLabelText(label);
