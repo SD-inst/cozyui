@@ -51,6 +51,9 @@ ThemeContext
           → InterruptButton
           → FilterContextProvider
             → HistoryPanel
+            → SessionsPanel
+            → PresetPanel
+            → CustomTagsPanel
             → AppSettings
 ```
 
@@ -461,6 +464,27 @@ const [url, setUrl] = useSettingEditor(settings.llm_url);
 Numeric settings use [`SettingNumber`](src/components/settings/SettingNumber.tsx), which leaves the text alone while the user types and settles when the field is left: a value outside the declared `min`/`max` is clamped, an empty or unparseable box falls back to the default. Settings are stored as text, so the row can also arrive holding junk — from a settings import, from an older build — and a consumer left to guess reads a negative retention as "delete sooner" while it behaves as "keep forever". Read-only consumers use `useNumberSetting`, which likewise reads a blank or unparseable row as the default instead of handing over a `NaN` that compares false against everything; the range stays the field's business, since the hook has no way to know one. The browser's number behavior (range, spinner step) belongs on `slotProps.htmlInput`: `slotProps.input` is the wrapper component and puts those attributes on its `<div>`.
 
 To test caret behavior, the keystroke must reach React's value tracker: set the value through the prototype setter (`Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, …)`) and only then `fireEvent.change(input)` — assigning `input.value` directly is invisible to React, and the test silently passes without any `onChange` running. See [`src/hooks/useSetting.test.tsx`](src/hooks/useSetting.test.tsx).
+
+---
+
+## Tag completion
+
+Two IndexedDB tables feed the popup that expands what is being typed into a tag:
+
+| Table | Written by | Contents |
+|-------|------------|----------|
+| `db.tags` | [`TagAutocomplete.tsx`](src/components/controls/TagAutocomplete.tsx) parses `public/tags/danbooru.csv` once, the first time the table is found empty | ~140k danbooru tags: `name`, category `color`, usage `score`, `alias`, search `index` |
+| `db.customTags` | the user, through [`CustomTagsPanel`](src/components/tags/CustomTagsPanel.tsx) | tags of the user's own: `name` (what gets inserted, and the primary key), `alias`, search `index`, `updatedAt` |
+
+**A tag answers to any word of its name or of any of its aliases — IMPORTANT.**
+[`buildTagIndex`](src/utils/tagIndex.ts) builds the multi-valued `*index` from both, splitting on `_` and on spaces and lower-casing, and it indexes a shortcut that keeps the danbooru habit of a leading slash (`/fsn`) with and without the slash. `wordsOf` in [`useTagsController.ts`](src/hooks/useTagsController.ts) applies the mirror rule to what was typed: a leading slash is dropped, the rest is split into words, and every word must be the prefix of some indexed word — so `single static shot` answers to `single`, to `shot` and to `sss`. The per-word queries are intersected starting from the first word's matches; seeding that intersection with an empty list makes every multi-word lookup come back empty.
+
+**The user's own tags come first, and the chat sees nothing else.**
+`useTagsController({ customOnly })` queries `db.customTags` and, unless `customOnly`, `db.tags`; the custom ones are put in front (sorted by name, no `score` to show them), the danbooru ones follow most-used-first, and the whole list is cut at the `tag_number` setting. The chat is written in ordinary sentences, where a 140k-entry list of picture tags is noise, so it passes `customOnly: true` and is gated per tab by `custom_tags_chat_tabs` (default: every tab), while the prompt field is gated by `tag_completion` + `tag_enabled_tabs`.
+
+**Both fields share [`useTagCompletion`](src/hooks/useTagCompletion.ts)** — the keystrokes (arrows and PageUp/PageDown move, Tab/Enter accept, Escape closes) and the replacement of the token being typed. They differ in two things only: which tags they offer, and what follows the inserted tag (`separator` — `', '` in the prompt field, nothing in the chat, where a comma would land in the middle of a sentence). While a tag is highlighted, Enter belongs to the popup — in the chat that is the difference between expanding a shortcut and sending a half-typed sentence to the model.
+
+[`CustomTagsPanel`](src/components/tags/CustomTagsPanel.tsx) is the accordion at the bottom of the page, next to History, Sessions and Presets, where the user writes their own tags: a phrase and the shortcuts that lead to it. A rename is a delete plus a put in one transaction, and a name already taken is refused rather than allowed to overwrite the tag that had it first — the name is what the completion inserts, so two tags of one name would leave one of them unreachable.
 
 ---
 

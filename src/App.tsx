@@ -16,6 +16,7 @@ import { ThemedToaster } from './components/controls/ThemedToaster';
 import { HistoryPanel } from './components/history/HistoryPanel';
 import { PresetPanel } from './components/presets/PresetPanel';
 import { SessionsPanel } from './components/sessions/SessionsPanel';
+import { CustomTagsPanel } from './components/tags/CustomTagsPanel';
 import { AppSettings } from './components/settings/AppSettings';
 import { ACEStepTab } from './components/tabs/audio/ACEStep';
 import { ChatterboxTab } from './components/tabs/audio/ChatterboxTTS';
@@ -79,9 +80,9 @@ import { RefModManagerTab } from './components/tabs/t2v/RefModManager';
 import { useTranslate } from './i18n/I18nContext';
 import { CrashBoundary } from './components/CrashNotice';
 
-// History, sessions, presets and settings are secondary UI sitting next to the
-// generation controls. Each gets its own boundary so one of them breaking says
-// so in place instead of taking the whole page down.
+// History, sessions, presets, custom tags and settings are secondary UI
+// sitting next to the generation controls. Each gets its own boundary so one of
+// them breaking says so in place instead of taking the whole page down.
 const SidePanels = () => {
     const tr = useTranslate();
     return (
@@ -94,6 +95,9 @@ const SidePanels = () => {
             </CrashBoundary>
             <CrashBoundary section={tr('presets.title')}>
                 <PresetPanel />
+            </CrashBoundary>
+            <CrashBoundary section={tr('customTags.title')}>
+                <CustomTagsPanel />
             </CrashBoundary>
             <CrashBoundary section={tr('controls.settings')}>
                 <AppSettings />

@@ -439,6 +439,7 @@ const translation = {
         tag_completion: 'Tag completion',
         tag_number: 'Number of tag suggestions',
         tag_enabled_tabs: 'Tags enabled on tabs',
+        custom_tags_chat_tabs: 'Custom tags in chat on tabs',
         activation_tags_enabled_tabs: 'Activation tags enabled on tabs',
         chat_stream: 'Chat stream',
         letterbox_crop:
@@ -605,6 +606,20 @@ const translation = {
             'Delete session "%{name}" and its stored media files?',
         file_lost: 'Files not found: %{files}',
         overflow: '%{n} file(s) not added: limit of %{field} reached',
+    },
+    customTags: {
+        title: 'Custom tags',
+        hint: 'Your own additions to the tag list: a phrase to insert, and the shortcuts that lead to it. Type a shortcut in the prompt or in the chat and pick the tag to expand it — "sss" becomes "single static shot".',
+        empty: 'No custom tags yet',
+        name: 'Tag',
+        name_placeholder: 'single static shot',
+        alias: 'Aliases',
+        add: 'Add',
+        save: 'Save',
+        edit: 'Edit tag',
+        delete: 'Delete tag',
+        delete_confirm: 'Delete tag "%{name}"?',
+        duplicate: 'A tag with this name already exists',
     },
     arena: {
         title: 'Elo arena',

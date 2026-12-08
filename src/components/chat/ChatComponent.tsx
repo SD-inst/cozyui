@@ -21,14 +21,20 @@ import {
     TextField,
     Typography,
 } from '@mui/material';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { FormProvider, useForm, useFormContext } from 'react-hook-form';
 import { lazyPromptType } from '../../utils/lazyPrompt';
+import { settings } from '../../hooks/settings';
+import { useCurrentTab } from '../../hooks/useCurrentTab';
+import { useMultiSetting } from '../../hooks/useSetting';
+import { useTagCompletion } from '../../hooks/useTagCompletion';
 import { useImageURLs, useModThumbURLs } from '../../hooks/useImageURL';
 import { useRefModMeta } from '../../hooks/useRefMods';
 import { ImagePart, MediaRef, useOpenAIChat } from '../../hooks/useOpenAIChat';
 import { useTranslate } from '../../i18n/I18nContext';
 import { useLLMConfig } from '../../hooks/useLLMConfig';
+import { WorkflowTabsContext } from '../contexts/WorkflowTabsContext';
+import { TagSuggestion } from '../controls/TagSuggestion';
 import { ext } from '../controls/fileExts';
 import { UploadType } from '../controls/UploadType';
 import { BouncingTextIndicator } from './BouncingTextIndicator';
@@ -203,6 +209,23 @@ export const ChatComponent = ({
         isConnecting,
     } = useOpenAIChat({ systemPrompt: systemPromptLoader });
 
+    // The chat is written in ordinary sentences, so the danbooru list is noise
+    // here — what belongs in it are the constructions of the user's own, typed
+    // by a shortcut and expanded into the phrase they stand for.
+    const currentTab = useCurrentTab();
+    const { workflowTabs } = useContext(WorkflowTabsContext);
+    const chatTagTabs = useMultiSetting(
+        settings.custom_tags_chat_tabs,
+        workflowTabs,
+    );
+    const tags = useTagCompletion({
+        inputRef,
+        commit: (text) => form.setValue('input', text),
+        enabled: !!chatTagTabs?.includes(currentTab),
+        customOnly: true,
+        separator: '',
+    });
+
     const scrollChatToBottom = useCallback(() => {
         const el = messagesBoxRef.current;
         el?.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
@@ -253,7 +276,12 @@ export const ChatComponent = ({
     // renders a real <textarea>, which inserts that line break on its own,
     // caret and undo history intact. Nothing here may read `e.currentTarget`:
     // MUI spreads these props onto the wrapper <div>, which has no `value`.
+    // While the tag popup is open with a tag highlighted, Enter belongs to it —
+    // it expands the shortcut instead of sending the half-typed sentence.
     const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+        if (tags.onKeyDown(e)) {
+            return;
+        }
         if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey) {
             handleSubmit(e);
         }
@@ -476,7 +504,9 @@ export const ChatComponent = ({
                                 inputRef={inputRef}
                                 multiline
                                 onKeyDown={handleKeyDown}
+                                onBlur={() => tags.onBlur()}
                             />
+                            <TagSuggestion el={inputRef.current} {...tags.suggestion} />
                             <Box
                                 sx={{
                                     display: 'flex',

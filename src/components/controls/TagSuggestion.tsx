@@ -67,7 +67,9 @@ const TagItem = ({
         >
             <Box
                 sx={{
-                    color: colors[tag.color] || 'white',
+                    // A tag of the user's own has no danbooru category to color
+                    // itself with; the theme's text color reads in both themes.
+                    color: tag.custom ? 'text.primary' : colors[tag.color] || 'white',
                     whiteSpace: 'normal',
                 }}
             >
@@ -78,7 +80,9 @@ const TagItem = ({
                     : ''}
                 {tag.name}
             </Box>
-            <Box sx={{ ml: 2 }}>{formatScore(tag.score)}</Box>
+            {!tag.custom && (
+                <Box sx={{ ml: 2 }}>{formatScore(tag.score)}</Box>
+            )}
         </MenuItem>
     );
 };
@@ -93,7 +97,7 @@ export const TagSuggestion = ({
     open: boolean;
     tags: Tags[];
     pos: number;
-    el?: HTMLElement;
+    el?: HTMLElement | null;
     onClick?: (t: Tags) => void;
 }) => {
     return (

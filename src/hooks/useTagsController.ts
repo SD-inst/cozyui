@@ -1,10 +1,70 @@
+import { Table } from 'dexie';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useRef, useState } from 'react';
-import { Tags, db } from '../components/history/db';
-import { useNumberSetting } from './useSetting';
+import { CustomTag, Tags, db } from '../components/history/db';
 import { settings } from './settings';
+import { useNumberSetting } from './useSetting';
 
-export const useTagsController = () => {
+// What was typed is taken word by word: every word must be the prefix of some
+// word of the tag, which is what makes `blue eyes` find `blue_eyes` and
+// `single` find the tag `single static shot`. A leading slash marks a shortcut
+// (`/sss`) rather than being part of its spelling, so it is dropped here and
+// indexed both ways by `buildTagIndex`.
+const wordsOf = (tag: string) =>
+    tag
+        .replace(/^\/+/, '')
+        .split(/[_\s]+/)
+        .filter((w) => !!w);
+
+const searchTags = async <T extends { name: string }>(
+    table: Table<T, string>,
+    words: string[],
+): Promise<T[]> => {
+    const perWord = await Promise.all(
+        words.map((w) =>
+            table.where('index').startsWith(w).distinct().toArray(),
+        ),
+    );
+    if (words.length === 1) {
+        // one word fast path
+        return perWord[0];
+    }
+    const names = perWord
+        .map((rows) => rows.map((r) => r.name))
+        // The first word's matches are the accumulator. Seeding the
+        // intersection with an empty list — as this used to — makes every
+        // multi-word lookup come back empty, which is why typing the second
+        // word of `blue_eyes` used to lose the suggestions entirely.
+        .reduce((a, b) => {
+            const set = new Set(b);
+            return a.filter((t) => set.has(t));
+        });
+    if (!names.length) {
+        return [];
+    }
+    return table.where('name').anyOf(names).toArray();
+};
+
+const byName = (a: Tags, b: Tags) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+
+const asSuggestion = (tag: CustomTag): Tags => ({
+    ...tag,
+    // No danbooru category and no usage count to show for a tag of one's own.
+    color: -1,
+    score: 0,
+    custom: true,
+});
+
+/**
+ * The tag popup of one input field: what to offer, which of the offers is
+ * highlighted, and how to move through them.
+ * @param customOnly offer only the user's own tags. The chat is written in
+ * ordinary sentences, where the whole danbooru list is noise; the prompt field
+ * wants both.
+ */
+export const useTagsController = ({
+    customOnly = false,
+}: { customOnly?: boolean } = {}) => {
     const [open, setOpen] = useState(false);
     const [pos, setPos] = useState(0);
     const [tag, setTag] = useState<string>('');
@@ -16,43 +76,27 @@ export const useTagsController = () => {
             return;
         }
         tagRC.current = tag;
-        const words = tag.split('_').filter((w) => !!w);
+        const words = wordsOf(tag);
         if (!words.length) {
             // only separators, nothing to suggest
             setOpen(false);
             setPos(0);
             return;
         }
-        const dbtags = await Promise.all(
-            words.map((w) =>
-                db.tags.where('index').startsWith(w).distinct().sortBy('score')
-            )
-        );
+        const own = (await searchTags(db.customTags, words))
+            .map(asSuggestion)
+            .sort(byName);
+        const booru = customOnly
+            ? []
+            : (await searchTags(db.tags, words)).sort((a, b) => a.score - b.score);
         if (tagRC.current !== tag) {
             // discard everything, tag has changed
             return;
         }
-        if (words.length === 1) {
-            // one word fast path
-            setTags(dbtags[0].reverse().slice(0, tag_number));
-            return;
-        }
-        const names = dbtags
-            .map((ta) => ta.map((t) => t.name))
-            .reduce((a, b) => {
-                const set = new Set(b);
-                return a.filter((t) => set.has(t));
-            }, [] as string[]);
-        const dbtagsDeduped = await db.tags
-            .where('name')
-            .anyOf(names)
-            .sortBy('score');
-        if (tagRC.current !== tag) {
-            // discard everything, tag has changed
-            return;
-        }
-        setTags(dbtagsDeduped.reverse().slice(0, tag_number));
-    }, [tag, tag_number]);
+        // The user's own tags come first; the danbooru list follows, most
+        // used first.
+        setTags([...own, ...booru.reverse()].slice(0, tag_number));
+    }, [customOnly, tag, tag_number]);
     const move = (inc: number) => {
         if (!tags.length) {
             return;

@@ -33,6 +33,20 @@ export interface Tags {
     score: number;
     alias: string[];
     index: string[];
+    // A tag the user wrote themselves: it has no danbooru category and no usage
+    // count, so the suggestion lists it without either.
+    custom?: boolean;
+}
+
+// One tag of the user's own — a phrase to insert, plus the shortcuts that
+// should find it. `name` is what gets inserted and the primary key, `alias`
+// holds the extra spellings that lead to it (a shortcut like `sss`, a synonym),
+// and `index` is the search index built from both by `buildTagIndex`.
+export interface CustomTag {
+    name: string;
+    alias: string[];
+    index: string[];
+    updatedAt: number;
 }
 
 export interface FormState {
@@ -143,6 +157,7 @@ export const db = new Dexie('task_results') as Dexie & {
     settings: Table<Settings, string>;
     formState: Table<FormState, string>;
     tags: Table<Tags, string>;
+    customTags: Table<CustomTag, string>;
     uploads: Table<Uploads, string>;
     uploadAliases: Table<UploadAlias, string>;
     chatLogs: Table<ChatLog, string>;
@@ -246,6 +261,10 @@ db.version(14).stores({
 // run on a key cursor. Without it the sweep has to read every record — every
 // stored video — before the controls appear.
 db.version(15).stores({ uploads: '&id, filename, lastUsedAt, hash, size' });
+
+// The user's own tags. `*index` is what the completion searches; the editor
+// lists tags by name, so `updatedAt` is carried on the record but not indexed.
+db.version(16).stores({ customTags: '&name, *index' });
 
 const indexPrompt = (obj: TaskResult) => {
     if (!obj.params) {

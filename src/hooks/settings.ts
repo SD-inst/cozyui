@@ -11,6 +11,7 @@ export enum settings {
     tag_completion = 'tag_completion',
     tag_number = 'tag_number',
     tag_enabled_tabs = 'tag_enabled_tabs',
+    custom_tags_chat_tabs = 'custom_tags_chat_tabs',
     activation_tags_enabled_tabs = 'activation_tags_enabled_tabs',
     chat_stream = 'chat_stream',
     letterbox_crop = 'letterbox_crop',

@@ -1,11 +1,24 @@
 import 'fake-indexeddb/auto';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { configureStore } from '@reduxjs/toolkit';
+import { Provider } from 'react-redux';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { FormProvider, useForm } from 'react-hook-form';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ChatComponent } from './ChatComponent';
+import { config } from '../../redux/config';
+import { setTab, tab } from '../../redux/tab';
+import { settings } from '../../hooks/settings';
+import { buildTagIndex } from '../../utils/tagIndex';
+import { db } from '../history/db';
 
 const sendMessage = vi.fn();
+
+// jsdom has no scrollIntoView, and the highlighted suggestion scrolls itself
+// into view as soon as the popup opens.
+beforeAll(() => {
+    Element.prototype.scrollIntoView = vi.fn();
+});
 
 // The chat hook owns the network and the per-tab IndexedDB log; what is under
 // test here is only the wiring of the input field.
@@ -36,20 +49,28 @@ vi.mock('../../hooks/useApiURL', () => ({
     useApiURL: () => 'http://comfy.test',
 }));
 
-// The chat reads the tab form through useFormContext.
-const Harness = () => {
+// The chat reads the tab form through useFormContext, and the tab it belongs to
+// through Redux — the latter decides whether the user's own tags are expanded
+// in this chat at all.
+const Harness = ({ currentTab = '' }: { currentTab?: string }) => {
+    const store = configureStore({ reducer: { config, tab } });
+    if (currentTab) {
+        store.dispatch(setTab(currentTab));
+    }
     const form = useForm({ defaultValues: { prompt: '' } });
     return (
-        <FormProvider {...form}>
-            <ChatComponent promptFieldName='prompt' />
-        </FormProvider>
+        <Provider store={store}>
+            <FormProvider {...form}>
+                <ChatComponent promptFieldName='prompt' />
+            </FormProvider>
+        </Provider>
     );
 };
 
 // MUI mounts the accordion body only once it is open, so the field only exists
 // after the header is clicked.
-const openChat = (): HTMLTextAreaElement => {
-    render(<Harness />);
+const openChat = (currentTab?: string): HTMLTextAreaElement => {
+    render(<Harness currentTab={currentTab} />);
     fireEvent.click(screen.getByText('Chat'));
     return screen.getByRole('textbox') as HTMLTextAreaElement;
 };
@@ -117,5 +138,67 @@ describe('ChatComponent input keys', () => {
             fireEvent.keyDown(area, { key: 'Enter', ctrlKey: true }),
         ).toBe(true);
         expect(sendMessage).not.toHaveBeenCalled();
+    });
+});
+
+describe('ChatComponent custom tags', () => {
+    beforeEach(async () => {
+        sendMessage.mockReset();
+        await db.customTags.clear();
+        await db.settings.delete(settings.custom_tags_chat_tabs);
+        await db.customTags.put({
+            name: 'single static shot',
+            alias: ['sss'],
+            index: buildTagIndex('single static shot', ['sss']),
+            updatedAt: Date.now(),
+        });
+    });
+
+    it('expands a shortcut of the user’s own instead of sending it', async () => {
+        await db.settings.put({
+            name: settings.custom_tags_chat_tabs,
+            value: JSON.stringify(['SD']),
+        });
+        const area = openChat('SD');
+        fireEvent.change(area, { target: { value: 'sss' } });
+        // The list of tabs this chat expands shortcuts in comes out of
+        // IndexedDB a tick after mount, and a keystroke before that is a no-op,
+        // so it is repeated until the popup answers.
+        await waitFor(() => {
+            fireEvent.keyDown(area, { key: 's', code: 'KeyS' });
+            expect(
+                screen.queryByText(/single static shot/),
+            ).toBeInTheDocument();
+        });
+        // The tag is offered with the alias in front of it.
+        expect(screen.getByText(/single static shot/)).toHaveTextContent(
+            'sss ⇒ single static shot',
+        );
+
+        // Enter belongs to the highlighted tag: the half-typed sentence must not
+        // go out, and the shortcut is replaced by the phrase it stands for.
+        fireEvent.keyDown(area, { key: 'Enter' });
+        await waitFor(() =>
+            expect(area.value).toBe('single static shot'),
+        );
+        expect(sendMessage).not.toHaveBeenCalled();
+    });
+
+    it('sends normally on a tab where the user’s own tags are not enabled', async () => {
+        await db.settings.put({
+            name: settings.custom_tags_chat_tabs,
+            value: JSON.stringify([]),
+        });
+        const area = openChat('SD');
+        fireEvent.change(area, { target: { value: 'sss' } });
+        fireEvent.keyDown(area, { key: 's', code: 'KeyS' });
+        // Past the deferred lookup, nothing has been offered to expand. The
+        // lookup is a timeout, so it is flushed inside `act`.
+        await act(async () => {
+            await new Promise((r) => setTimeout(r, 50));
+        });
+        fireEvent.keyDown(area, { key: 'Enter' });
+        await waitFor(() => expect(sendMessage).toHaveBeenCalled());
+        expect(area.value).toBe('');
     });
 });

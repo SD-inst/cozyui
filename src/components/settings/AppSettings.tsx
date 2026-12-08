@@ -104,6 +104,22 @@ export const AppSettings = () => {
                     alignItems='center'
                     flexWrap='wrap'
                 >
+                    {/* The chat is where a saved construction pays for itself:
+                        typed by its shortcut, expanded into the phrase the LLM
+                        needs. Off on a tab means the chat there stays plain. */}
+                    <SettingMultichoice
+                        values={workflowTabs}
+                        name={settings.custom_tags_chat_tabs}
+                        defaultValue={workflowTabs}
+                    />
+                </Box>
+                <Box
+                    mb={1}
+                    display='flex'
+                    gap={2}
+                    alignItems='center'
+                    flexWrap='wrap'
+                >
                     <SettingMultichoice
                         values={workflowTabs}
                         name={settings.activation_tags_enabled_tabs}
