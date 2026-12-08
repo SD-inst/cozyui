@@ -91,16 +91,9 @@ export const useTagCompletion = <T extends tokenTargetType>({
             tagsctl.setOpen(false);
             return false;
         }
+        // Only the lookup decides whether there is a popup: the list still in
+        // the controller answers to whatever was typed before this key.
         tagsctl.setTag(matches[1].toLowerCase());
-        if (
-            (e.code >= 'KeyA' && e.code <= 'KeyZ') ||
-            e.code.startsWith('Digit') ||
-            e.code === 'Slash' ||
-            e.code === 'Minus' ||
-            !e.code
-        ) {
-            tagsctl.setOpen(true);
-        }
         if (!tagsctl.open) {
             return false;
         }

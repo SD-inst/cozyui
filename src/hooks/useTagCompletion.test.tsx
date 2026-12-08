@@ -23,6 +23,11 @@ const seed = async () => {
     ]);
 };
 
+// How many renders found the popup open. A render with the popup open that the
+// user could have seen is a flash, and it happens between two awaits — so the
+// only way to catch it is to count them rather than to look at a moment.
+let popupRenders = 0;
+
 const Field = ({
     separator,
     commit,
@@ -44,6 +49,9 @@ const Field = ({
         enabled,
         separator,
     });
+    if (tags.suggestion.open) {
+        popupRenders++;
+    }
     return (
         <>
             <input
@@ -55,9 +63,13 @@ const Field = ({
             <span data-testid='open'>
                 {String(tags.suggestion.open)}
             </span>
-            <span data-testid='suggestions'>
-                {tags.suggestion.tags.map((t) => t.name).join('|')}
-            </span>
+            {/* What the popup actually shows: `TagSuggestion` renders nothing
+                at all while the popup is closed, stale list or not. */}
+            {tags.suggestion.open && (
+                <span data-testid='suggestions'>
+                    {tags.suggestion.tags.map((t) => t.name).join('|')}
+                </span>
+            )}
         </>
     );
 };
@@ -80,7 +92,8 @@ const typeIn = (input: HTMLInputElement, text: string, caret = text.length) => {
 const press = (input: HTMLInputElement, key: string, code = key) =>
     fireEvent.keyDown(input, { key, code });
 
-const offered = () => screen.getByTestId('suggestions').textContent;
+const offered = () =>
+    screen.queryByTestId('suggestions')?.textContent ?? '';
 
 const isOpen = () => screen.getByTestId('open').textContent === 'true';
 
@@ -99,6 +112,32 @@ describe('useTagCompletion', () => {
         await waitFor(() =>
             expect(offered()).toBe('single static shot'),
         );
+    });
+
+    it('does not show the previous list while a new letter is looked up', async () => {
+        render(<Field separator='' commit={vi.fn()} />);
+        const input = screen.getByRole('textbox') as HTMLInputElement;
+        typeIn(input, 'sss');
+        press(input, 's', 'KeyS');
+        await waitFor(() => expect(offered()).toBe('single static shot'));
+        popupRenders = 0;
+
+        // Delete the shortcut, then type a letter nothing answers to. The list
+        // of the previous lookup is still held by the controller; opening the
+        // popup on the keystroke shows it for a frame — a tag that was never
+        // typed, there and gone.
+        typeIn(input, '');
+        press(input, 'Backspace');
+        await waitFor(() => expect(isOpen()).toBe(false));
+        popupRenders = 0;
+        typeIn(input, 'a');
+        press(input, 'a', 'KeyA');
+        await act(async () => {
+            await new Promise((r) => setTimeout(r, 50));
+        });
+        expect(popupRenders).toBe(0);
+        expect(offered()).toBe('');
+        expect(isOpen()).toBe(false);
     });
 
     it('replaces the shortcut with the phrase, in a field that takes no separator', async () => {

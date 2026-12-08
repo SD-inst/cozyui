@@ -95,7 +95,17 @@ export const useTagsController = ({
         }
         // The user's own tags come first; the danbooru list follows, most
         // used first.
-        setTags([...own, ...booru.reverse()].slice(0, tag_number));
+        const found = [...own, ...booru.reverse()].slice(0, tag_number);
+        setTags(found);
+        // The popup is these results, so it is open while they have something
+        // to show — not from the keystroke that asked for them. The list the
+        // previous lookup left behind answers to another fragment; opening the
+        // popup on the keystroke shows it for a frame, which is a flash of a
+        // tag that was never typed.
+        setOpen(found.length > 0);
+        // The list is a different list now: what was highlighted may not be in
+        // it any more.
+        setPos(0);
     }, [customOnly, tag, tag_number]);
     const move = (inc: number) => {
         if (!tags.length) {
