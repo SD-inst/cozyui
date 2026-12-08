@@ -475,7 +475,7 @@ What the user has built travels between installations as a `.zip`: one `export.j
 | [`format.ts`](src/utils/export/format.ts) | The archive format: `Manifest`, `RawRecord`, blob hoisting (`{ $file: uuid }` tokens ↔ `File`), `manifestDomains` |
 | [`archive.ts`](src/utils/export/archive.ts) | The zip itself — fflate streamed out entry by entry, media stored and JSON deflated (see `policyFor`) |
 | [`domain.ts`](src/utils/export/domain.ts) | The domain registry and the collect → restore pipeline |
-| [`ExportImportButtons.tsx`](src/components/export/ExportImportButtons.tsx) | The Export / Import pair, plus the progress shade |
+| [`ExportImportButtons.tsx`](src/components/export/ExportImportButtons.tsx) | The Export / Import pair, plus the dialog that reports the work |
 | [`DomainsExportImport.tsx`](src/components/export/DomainsExportImport.tsx) | Settings: one archive carrying a choice of domains |
 | [`DomainPicker.tsx`](src/components/export/DomainPicker.tsx) | The checkbox dialog both of them show |
 | [`ExportItemButton.tsx`](src/components/export/ExportItemButton.tsx) | A single preset / session / refmod, quiet and quick |
@@ -493,6 +493,9 @@ A summary is a button, so a control placed there folds the section on the very c
 `Manifest.domains` is a list, so one zip carries several sections; `restore` routes every record back to its domain (`domainOfTable`) and skips the ones the user did not pick. An archive written before this — which named a single `domain` — still reads, through `manifestDomains`. Exporting from Settings asks what to put in with everything switched on except history (`defaultOn`: it carries the generated files and dwarfs the rest), and the same dialog answers an import that found more than one domain in the archive; an archive holding a single domain imports without a question. The counts next to the names come from the archive (`recordsPerDomain`, parent rows only), not from the database — the archive is what is about to be written.
 
 **Writing back is per-table, not per-archive.** History is additive (`id` dropped, so a re-import appends); every other domain is keyed by its own id, so importing the same archive twice leaves one copy. `customTags` is keyed by the tag name — the phrase the completion inserts — so a re-import updates the tag rather than parking a second one next to it.
+
+**Every step says what it is doing, and stopping one really stops it — IMPORTANT.**
+Reading the database, packing the archive, reading an archive, writing it back: the dialog names the step and how far it has come, and Interrupt ends the run where it stands. A cancelled export downloads nothing — the flag is checked at each step, and once more just before the archive is handed to the browser; history is read in batches of 200 primary keys precisely so the bar moves and the stop lands during the read rather than only after it. A cancelled import leaves the database exactly as it was, because the write is one transaction that gets rolled back. Both leave a notice that stays up long enough to be read, since the dialog the work ran in closes at the same moment — without it a cancelled run and a finished one look alike.
 
 ---
 

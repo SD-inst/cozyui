@@ -662,6 +662,9 @@ const translation = {
         domain_tags: 'Свои теги',
         domain_settings: 'Настройки',
         domain_history: 'История',
+        phase_collecting: 'Читаю базу…',
+        phase_packing: 'Собираю архив…',
+        cancelled: 'Экспорт прерван — ничего не сохранено.',
     },
     import: {
         imported: 'Импортировано: %{n}',
@@ -670,6 +673,9 @@ const translation = {
             'Архив содержит сразу несколько разделов — выберите, что импортировать.',
         no_domains:
             'В архиве нет ничего, что эта версия умеет импортировать.',
+        phase_unpacking: 'Читаю архив…',
+        phase_writing: 'Записываю в базу…',
+        cancelled: 'Импорт прерван — ничего не записано.',
     },
     moss_bb: {
         edit: 'Ограничивающие рамки',

@@ -662,6 +662,9 @@ const translation = {
         domain_tags: 'Custom tags',
         domain_settings: 'Settings',
         domain_history: 'History',
+        phase_collecting: 'Reading the database…',
+        phase_packing: 'Packing the archive…',
+        cancelled: 'Export cancelled — nothing was saved.',
     },
     import: {
         imported: 'Imported %{n} item(s)',
@@ -670,6 +673,9 @@ const translation = {
             'The archive holds more than one of these — choose which to import.',
         no_domains:
             'The archive holds nothing this version knows how to import.',
+        phase_unpacking: 'Reading the archive…',
+        phase_writing: 'Writing to the database…',
+        cancelled: 'Import cancelled — nothing was written.',
     },
     moss_bb: {
         edit: 'Bounding Boxes',

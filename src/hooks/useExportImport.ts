@@ -2,7 +2,12 @@ import { useCallback, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslate } from '../i18n/I18nContext';
 import { buildArchive, readArchive } from '../utils/export/archive';
-import { collectDomains, recordsPerDomain, restore } from '../utils/export/domain';
+import {
+    Progress,
+    collectDomains,
+    recordsPerDomain,
+    restore,
+} from '../utils/export/domain';
 import {
     EXPORT_FORMAT,
     EXPORT_VERSION,
@@ -21,19 +26,34 @@ const download = (blob: Blob, name: string) => {
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 };
 
+// A cancelled run has to be as loud as a finished one: the dialog holding
+// the progress vanishes in the same moment, and a notice that flashes by leaves
+// the user guessing whether the archive was written after all.
+const CANCELLED_TOAST = { duration: 7000 };
+
 // What an archive offers to import: a domain and how many records of it are in
 // there. The importer shows these to the user when there is more than one.
 export type ImportOption = { domain: Domain; count: number };
+
+// What the work is busy with, so the dialog can say it: reading the database,
+// packing the archive, writing the database back.
+export type WorkPhase = 'collecting' | 'packing' | 'unpacking' | 'writing';
 
 // Shared export/import logic. `doExport` runs collect → hoist → zip → download
 // for records the caller has picked out itself — one preset, one session — and
 // `doExportDomains` does the same for whole domains taken from the registry,
 // which is what the all-in-one archive of the settings is. `doImport` reads a
-// zip and restores the domains of it the user agreed to. All report progress
-// and honor an interrupt flag. `quiet` (single-item export) skips the UI.
+// zip and restores the domains of it the user agreed to.
+//
+// Every step is interruptible and reports progress: an interrupted export
+// downloads nothing at all, and an interrupted import leaves the database as it
+// was, because the restore is one transaction that is rolled back. Both say so
+// in a toast, so a cancelled run is never mistaken for a finished one.
+// `quiet` (single-item export) skips the UI.
 export const useExportImport = () => {
     const tr = useTranslate();
     const [progress, setProgress] = useState(0);
+    const [phase, setPhase] = useState<WorkPhase | null>(null);
     const interrupt = useRef(false);
     const interrupted = useCallback(
         () => new Error(tr('errors.interrupted')),
@@ -43,29 +63,41 @@ export const useExportImport = () => {
     const runExport = useCallback(
         async (
             domains: Domain[],
-            collect: () => Promise<RawRecord[]>,
+            collect: (onProgress?: Progress) => Promise<RawRecord[]>,
             opts?: { quiet?: boolean; name?: string },
         ) => {
             interrupt.current = false;
             const quiet = opts?.quiet;
             if (!quiet) {
                 setProgress(0);
+                setPhase('collecting');
             }
+            // Reading the database and its files fills the first 70%, packing
+            // the rest: the bar has to move while the user is still deciding
+            // whether to press Interrupt.
+            const stopped = () => {
+                if (interrupt.current) {
+                    throw interrupted();
+                }
+            };
             try {
-                const records = await collect();
+                const records = await collect((done, total) => {
+                    stopped();
+                    if (!quiet) {
+                        setProgress(Math.round((done / total) * 40));
+                    }
+                });
                 const { records: hoisted, files } = await hoistBlobs(
                     records,
                     (done, total) => {
-                        if (interrupt.current) {
-                            throw interrupted();
-                        }
+                        stopped();
                         if (!quiet) {
-                            setProgress(Math.round((done / total) * 50));
+                            setProgress(40 + Math.round((done / total) * 30));
                         }
                     },
                 );
-                if (interrupt.current) {
-                    return;
+                if (!quiet) {
+                    setPhase('packing');
                 }
                 const manifest: Manifest = {
                     format: EXPORT_FORMAT,
@@ -84,26 +116,27 @@ export const useExportImport = () => {
                     ),
                 };
                 const blob = await buildArchive(manifest, files, (done, total) => {
-                    if (interrupt.current) {
-                        throw interrupted();
-                    }
+                    stopped();
                     if (!quiet) {
-                        setProgress(50 + Math.round((done / total) * 50));
+                        setProgress(70 + Math.round((done / total) * 30));
                     }
                 });
-                if (interrupt.current) {
-                    return;
-                }
+                // Checked once more right before the file is handed over: an
+                // archive the user cancelled must not appear in their downloads.
+                stopped();
                 download(blob, opts?.name ?? `${domains.join('+')}.zip`);
                 toast.success(tr('export.exported', { n: records.length }));
             } catch (e) {
                 if (!interrupt.current) {
                     toast.error(tr('toasts.error_exporting', { err: String(e) }));
                     console.error(e);
+                } else if (!quiet) {
+                    toast.error(tr('export.cancelled'), CANCELLED_TOAST);
                 }
             } finally {
                 if (!quiet) {
                     setProgress(0);
+                    setPhase(null);
                 }
             }
         },
@@ -113,7 +146,7 @@ export const useExportImport = () => {
     const doExport = useCallback(
         (
             domain: Domain,
-            collect: () => Promise<RawRecord[]>,
+            collect: (onProgress?: Progress) => Promise<RawRecord[]>,
             opts?: { quiet?: boolean; name?: string },
         ) => runExport([domain], collect, opts),
         [runExport],
@@ -121,7 +154,7 @@ export const useExportImport = () => {
 
     const doExportDomains = useCallback(
         (domains: Domain[], opts?: { name?: string }) =>
-            runExport(domains, () => collectDomains(domains), opts),
+            runExport(domains, (onProgress) => collectDomains(domains, onProgress), opts),
         [runExport],
     );
 
@@ -136,11 +169,15 @@ export const useExportImport = () => {
         ) => {
             interrupt.current = false;
             setProgress(0);
+            setPhase('unpacking');
+            const stopped = () => {
+                if (interrupt.current) {
+                    throw interrupted();
+                }
+            };
             try {
                 const { manifest, files } = await readArchive(file, (done, total) => {
-                    if (interrupt.current) {
-                        throw interrupted();
-                    }
+                    stopped();
                     setProgress(Math.round((done / total) * 50));
                 });
                 const inArchive = manifestDomains(manifest);
@@ -163,12 +200,13 @@ export const useExportImport = () => {
                         return;
                     }
                 }
+                setPhase('writing');
+                // One transaction: an interrupted restore is rolled back, so
+                // the database keeps whatever it held before.
                 const n = await restore(
                     { manifest, records: manifest.records, files, domains },
                     (done, total) => {
-                        if (interrupt.current) {
-                            throw interrupted();
-                        }
+                        stopped();
                         setProgress(50 + Math.round((done / total) * 50));
                     },
                 );
@@ -177,13 +215,16 @@ export const useExportImport = () => {
                 if (!interrupt.current) {
                     toast.error(tr('toasts.error_importing', { err: String(e) }));
                     console.error(e);
+                } else {
+                    toast.error(tr('import.cancelled'), CANCELLED_TOAST);
                 }
             } finally {
                 setProgress(0);
+                setPhase(null);
             }
         },
         [tr, interrupted],
     );
 
-    return { progress, interrupt, doExport, doExportDomains, doImport };
+    return { progress, phase, interrupt, doExport, doExportDomains, doImport };
 };

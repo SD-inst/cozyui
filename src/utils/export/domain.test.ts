@@ -182,6 +182,56 @@ describe('domain collect → archive → restore round-trip', () => {
         expect(await db.presets.count()).toBe(1);
     });
 
+    it('history: reading is reported in steps, and a checkpoint can stop it', async () => {
+        const add = async (n: number) => {
+            for (let i = 0; i < n; i++) {
+                await db.taskResults.add({
+                    timestamp: 1000 + i,
+                    duration: 1,
+                    url: `u${i}`,
+                    node_id: '1',
+                    type: 'images',
+                    mark: 0,
+                    params: '{}',
+                });
+            }
+        };
+        await add(3);
+
+        const steps: number[] = [];
+        await collectHistory(undefined, (done) => steps.push(done));
+        expect(steps[0]).toBe(0);
+        expect(steps.at(-1)).toBe(3);
+
+        // The exporter's Interrupt is a checkpoint that throws: the read stops
+        // there, so an export that was cancelled gathers nothing to write out.
+        await expect(
+            collectHistory(undefined, () => {
+                throw new Error('stop');
+            }),
+        ).rejects.toThrow('stop');
+    });
+
+    it('collectDomains walks the domains as slices of one progress bar', async () => {
+        await db.presets.add({
+            id: 'p1',
+            name: 'My preset',
+            tab: 't2i',
+            values: '{}',
+            timestamp: 1,
+        });
+        await db.customTags.add(tag('single static shot', ['sss']));
+
+        const seen: number[] = [];
+        const records = await collectDomains(
+            ['presets', 'tags'],
+            (done, total) => seen.push(done / total),
+        );
+        expect(records).toHaveLength(2);
+        expect(seen[0]).toBe(0);
+        expect(seen.at(-1)).toBe(1);
+    });
+
     it('an archive that names its domain the old way still imports', async () => {
         await db.customTags.add(tag('single static shot', ['sss']));
         const records = await collectTags();
