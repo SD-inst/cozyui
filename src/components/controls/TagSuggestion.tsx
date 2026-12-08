@@ -8,6 +8,7 @@ import {
 } from '@mui/material';
 import { Tags } from '../history/db';
 import { useEffect, useRef } from 'react';
+import { keepInView } from './utils';
 
 const formatScore = (n: number) => {
     if (n > 1e6) {
@@ -42,9 +43,8 @@ const TagItem = ({
     const ref = useRef<HTMLLIElement>(null);
     useEffect(() => {
         if (selected && ref.current) {
-            ref.current.scrollIntoView({
-                block: 'nearest',
-            });
+            // Only the popup scrolls: see `keepInView`.
+            keepInView(ref.current);
         }
     }, [selected]);
 

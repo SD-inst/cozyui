@@ -3,7 +3,7 @@ import { configureStore } from '@reduxjs/toolkit';
 import { Provider } from 'react-redux';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { FormProvider, useForm } from 'react-hook-form';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ChatComponent } from './ChatComponent';
 import { config } from '../../redux/config';
@@ -13,12 +13,6 @@ import { buildTagIndex } from '../../utils/tagIndex';
 import { db } from '../history/db';
 
 const sendMessage = vi.fn();
-
-// jsdom has no scrollIntoView, and the highlighted suggestion scrolls itself
-// into view as soon as the popup opens.
-beforeAll(() => {
-    Element.prototype.scrollIntoView = vi.fn();
-});
 
 // The chat hook owns the network and the per-tab IndexedDB log; what is under
 // test here is only the wiring of the input field.

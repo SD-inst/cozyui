@@ -486,6 +486,8 @@ Two IndexedDB tables feed the popup that expands what is being typed into a tag:
 
 [`CustomTagsPanel`](src/components/tags/CustomTagsPanel.tsx) is the accordion at the bottom of the page, next to History, Sessions and Presets, where the user writes their own tags: a phrase and the shortcuts that lead to it. A rename is a delete plus a put in one transaction, and a name already taken is refused rather than allowed to overwrite the tag that had it first — the name is what the completion inserts, so two tags of one name would leave one of them unreachable.
 
+**The popup scrolls only itself — IMPORTANT.** The highlighted tag is kept in view by [`keepInView`](src/components/controls/utils.ts), which scrolls the nearest ancestor that scrolls — the `Popper`, capped in height — and stops there. `scrollIntoView` would walk every ancestor up to the page, and a Popper is mounted at the document origin and only placed once it has been measured, so the page gets dragged to the top of the document and back the moment a suggestion appears.
+
 ---
 
 ## Prompt-Generation Chat (LLM)
