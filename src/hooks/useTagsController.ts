@@ -72,10 +72,14 @@ export const useTagsController = ({
     const tagRC = useRef<string>('');
     const tag_number = useNumberSetting(settings.tag_number, 10);
     useLiveQuery(async () => {
+        // What this lookup answers to, recorded before anything is awaited: a
+        // popup closed in the meantime lowers `tag` to '' and this is what makes
+        // the answer of a lookup still in flight get dropped rather than
+        // reopening the popup the user just dismissed.
+        tagRC.current = tag;
         if (!tag) {
             return;
         }
-        tagRC.current = tag;
         const words = wordsOf(tag);
         if (!words.length) {
             // only separators, nothing to suggest
@@ -119,6 +123,11 @@ export const useTagsController = ({
             setOpen(o);
             if (!o) {
                 setPos(0);
+                // The fragment goes back to nothing too, so that typing the
+                // very same thing again is a new lookup: the popup opens on
+                // what a lookup found, and a fragment that never changed asks
+                // for no lookup at all.
+                setTag('');
             }
         },
         pos,

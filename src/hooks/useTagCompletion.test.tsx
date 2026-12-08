@@ -140,6 +140,31 @@ describe('useTagCompletion', () => {
         expect(isOpen()).toBe(false);
     });
 
+    it('offers the tag again once the same fragment is typed again', async () => {
+        render(<Field separator='' commit={vi.fn()} />);
+        const input = screen.getByRole('textbox') as HTMLInputElement;
+        typeIn(input, 'sss');
+        press(input, 's', 'KeyS');
+        await waitFor(() => expect(offered()).toBe('single static shot'));
+
+        // Erase it and type the same thing back. The popup opens on what a
+        // lookup found, so a fragment that never changed would ask for no
+        // lookup at all and the popup would stay hidden.
+        typeIn(input, '');
+        press(input, 'Backspace');
+        await waitFor(() => expect(isOpen()).toBe(false));
+        typeIn(input, 'sss');
+        press(input, 's', 'KeyS');
+        await waitFor(() => expect(offered()).toBe('single static shot'));
+
+        // Same after dismissing the popup with Escape rather than erasing.
+        press(input, 'Escape');
+        await waitFor(() => expect(isOpen()).toBe(false));
+        typeIn(input, 'sss');
+        press(input, 's', 'KeyS');
+        await waitFor(() => expect(offered()).toBe('single static shot'));
+    });
+
     it('replaces the shortcut with the phrase, in a field that takes no separator', async () => {
         const commit = vi.fn();
         render(<Field separator='' commit={commit} />);
