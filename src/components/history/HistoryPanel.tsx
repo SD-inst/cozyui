@@ -16,7 +16,6 @@ import {
     SetStateAction,
     Suspense,
     lazy,
-    useCallback,
     useContext,
     useEffect,
     useMemo,
@@ -32,11 +31,9 @@ import { SelectInputBase } from '../controls/SelectInputBase';
 import { autoscrollSlotProps } from '../controls/utils';
 import { SectionAccordion } from '../controls/SectionAccordion';
 import { VerticalBox } from '../VerticalBox';
-import { collectHistory } from '../../utils/export/domain';
 import { db } from './db';
 import { distinctModels, pkFromFilter } from './filter';
 import { HistoryCard } from './HistoryCard';
-import { ExportImport } from '../export/ExportImport';
 import { ArenaContext } from './arena/ArenaContext';
 import { ArenaContextProvider } from './arena/ArenaContextProvider';
 import { ArenaMenu } from './arena/ArenaMenu';
@@ -188,71 +185,13 @@ export const HistoryPanel = ({ ...props }: ListProps) => {
         workflowTabGroups,
         page,
     ]);
-    // Export selection: respects the current filter; reports its count for the
-    // confirm dialog and to disable the button when empty.
-    const exportCount =
-        useLiveQuery(async () => {
-            if (isEmpty()) {
-                return db.taskResults.count();
-            }
-            const pk_x = await pkFromFilter(
-                { prompt, pinned, type, model, dateFrom, dateTo, group, tab },
-                workflowTabGroups,
-            );
-            return db.taskResults.where(':id').anyOf(pk_x).count();
-        }, [
-            isEmpty,
-            prompt,
-            pinned,
-            type,
-            model,
-            dateFrom,
-            dateTo,
-            group,
-            tab,
-            workflowTabGroups,
-        ]) ?? 0;
-    const collect = useCallback(
-        async () => {
-            if (isEmpty()) {
-                return collectHistory();
-            }
-            const pk_x = await pkFromFilter(
-                { prompt, pinned, type, model, dateFrom, dateTo, group, tab },
-                workflowTabGroups,
-            );
-            return collectHistory(pk_x);
-        },
-        [
-            isEmpty,
-            prompt,
-            pinned,
-            type,
-            model,
-            dateFrom,
-            dateTo,
-            group,
-            tab,
-            workflowTabGroups,
-        ],
-    );
     const ref = useRef<HTMLElement>(null);
     return (
         <ArenaContextProvider>
             <SectionAccordion
             label='controls.history'
             lazyContent
-            summaryActions={
-                <>
-                    <ArenaMenu />
-                    <ExportImport
-                        domain='history'
-                        collect={collect}
-                        filtered={!isEmpty()}
-                        count={exportCount}
-                    />
-                </>
-            }
+            summaryActions={<ArenaMenu />}
             sx={{ width: { xs: '100%', sm: '75%', md: '50%' } }}
             slotProps={autoscrollSlotProps(ref)}
             detailsRef={ref}

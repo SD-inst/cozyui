@@ -124,7 +124,6 @@ const translation = {
         export: 'Export',
         import: 'Import',
         export_item: 'Export',
-        export_import: 'Export / import',
         please_wait: 'Please wait...',
         denoise: 'denoise',
         upscale: 'upscale',
@@ -652,10 +651,6 @@ const translation = {
             'Keep both videos at the same playback position (and play/pause) so you can compare the same moment',
     },
     export: {
-        confirm_title: 'Export',
-        confirm_count: '%{n} item(s) will be exported.',
-        confirm_filtered:
-            'The current filter is applied — only the filtered subset will be exported.',
         exported: 'Exported %{n} item(s)',
         domains_title: 'Export',
         domains_hint: 'Choose what to put in the archive.',
@@ -759,8 +754,6 @@ const translation = {
         error_exporting_database: 'Error exporting history: %{err}',
         error_exporting: 'Error exporting: %{err}',
         error_importing: 'Error importing: %{err}',
-        import_domain_mismatch:
-            'This archive is for %{got}, not %{want}',
         error_uploading: 'Error uploading image: %{err}',
         array_overflow:
             "Can't add more elements. Please reset or remove one of the references.",

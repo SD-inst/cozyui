@@ -15,12 +15,11 @@ import {
     useTheme,
 } from '@mui/material';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useController, useFormContext, useWatch } from 'react-hook-form';
 import { db, RefMod } from '../../history/db';
 import { useTranslate } from '../../../i18n/I18nContext';
 import { collectRefMods } from '../../../utils/export/domain';
-import { ExportImport } from '../../export/ExportImport';
 import { ExportItemButton } from '../../export/ExportItemButton';
 import { WFTab } from '../../WFTab';
 import { GridLeft, GridRight, GridBottom, Layout } from '../../controls/Layout';
@@ -109,11 +108,6 @@ const LibraryPanel = () => {
         });
     }, [mods, search, filterKind]);
 
-    const collect = useCallback(
-        async () => collectRefMods(filteredMods.map((m) => m.id)),
-        [filteredMods],
-    );
-
     return (
         <Box
             display='flex'
@@ -145,12 +139,6 @@ const LibraryPanel = () => {
                     <MenuItem value='image'>{tr('refmods.image')}</MenuItem>
                     <MenuItem value='audio'>{tr('refmods.audio')}</MenuItem>
                 </Select>
-                <ExportImport
-                    domain='refmods'
-                    collect={collect}
-                    filtered={search !== '' || filterKind !== ''}
-                    count={filteredMods.length}
-                />
             </Box>
             <Box
                 display='flex'

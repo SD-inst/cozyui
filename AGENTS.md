@@ -475,17 +475,22 @@ What the user has built travels between installations as a `.zip`: one `export.j
 | [`format.ts`](src/utils/export/format.ts) | The archive format: `Manifest`, `RawRecord`, blob hoisting (`{ $file: uuid }` tokens ↔ `File`), `manifestDomains` |
 | [`archive.ts`](src/utils/export/archive.ts) | The zip itself — fflate streamed out entry by entry, media stored and JSON deflated (see `policyFor`) |
 | [`domain.ts`](src/utils/export/domain.ts) | The domain registry and the collect → restore pipeline |
-| [`ExportMenu.tsx`](src/components/export/ExportMenu.tsx) | The shell every control shows: a "more" menu, the hidden file input, the progress shade |
-| [`ExportImport.tsx`](src/components/export/ExportImport.tsx) | One panel's own domain, exported as the panel currently stands |
+| [`ExportImportButtons.tsx`](src/components/export/ExportImportButtons.tsx) | The Export / Import pair, plus the progress shade |
 | [`DomainsExportImport.tsx`](src/components/export/DomainsExportImport.tsx) | Settings: one archive carrying a choice of domains |
 | [`DomainPicker.tsx`](src/components/export/DomainPicker.tsx) | The checkbox dialog both of them show |
 | [`ExportItemButton.tsx`](src/components/export/ExportItemButton.tsx) | A single preset / session / refmod, quiet and quick |
+
+**Export and Import live in the settings, once, for all the domains together — IMPORTANT.**
+A section does not offer an archive of its own. What a single item can still do is go out on its own — a preset, a session, a refmod — through the export button on its card, which is a different thing: that shares one thing, it does not move a section.
+
+**Buttons belong in the body of an accordion, never in its summary — IMPORTANT.**
+A summary is a button, so a control placed there folds the section on the very click that opened its dialog, and a control that opens a dialog always opens one. The body keeps the two apart; labels rather than icons keep what can move out and in visible.
 
 **A domain is one entry in `DOMAINS` — IMPORTANT.**
 [`domain.ts`](src/utils/export/domain.ts) holds the registry: the tables it owns (parent first, then its file children), how to `collect` its records, how to `count` its items, and whether the export dialog offers it switched on. The dialogs, the exporter and the importer read everything from there, so a new section is one entry plus its label — and adding a domain means all three at once: an `export.domain_<id>` string in **both** locales, and the `export.domain_${domain}` entry of the `dynamicDomains` ledger in [`translationKeys.test.ts`](src/i18n/translationKeys.test.ts), which fails until the new key is listed there. `DOMAIN_ORDER` is the order they are listed in everywhere.
 
 **An archive names the domains it carries, and writes only the ones asked for.**
-`Manifest.domains` is a list, so one zip carries several sections; `restore` routes every record back to its domain (`domainOfTable`) and skips the ones the user did not pick. An archive written before this — which named a single `domain` — still reads, through `manifestDomains`. Exporting from Settings asks what to put in with everything switched on except history (`defaultOn`: it carries the generated files and dwarfs the rest), and the same dialog answers an import that found more than one domain in the archive; an archive holding a single domain imports without a question. A panel's own Import fixes the domain instead: an archive that does not contain it is refused. The counts next to the names come from the archive (`recordsPerDomain`, parent rows only), not from the database — the archive is what is about to be written.
+`Manifest.domains` is a list, so one zip carries several sections; `restore` routes every record back to its domain (`domainOfTable`) and skips the ones the user did not pick. An archive written before this — which named a single `domain` — still reads, through `manifestDomains`. Exporting from Settings asks what to put in with everything switched on except history (`defaultOn`: it carries the generated files and dwarfs the rest), and the same dialog answers an import that found more than one domain in the archive; an archive holding a single domain imports without a question. The counts next to the names come from the archive (`recordsPerDomain`, parent rows only), not from the database — the archive is what is about to be written.
 
 **Writing back is per-table, not per-archive.** History is additive (`id` dropped, so a re-import appends); every other domain is keyed by its own id, so importing the same archive twice leaves one copy. `customTags` is keyed by the tag name — the phrase the completion inserts — so a re-import updates the tag rather than parking a second one next to it.
 

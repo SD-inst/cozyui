@@ -4,7 +4,7 @@ import { ImportOption, useExportImport } from '../../hooks/useExportImport';
 import { DOMAIN_ORDER, DOMAINS } from '../../utils/export/domain';
 import { Domain, archiveFilename } from '../../utils/export/format';
 import { DomainOption, DomainPicker } from './DomainPicker';
-import { ExportMenu } from './ExportMenu';
+import { ExportImportButtons } from './ExportImportButtons';
 
 // The name of an all-in-one archive: the app, the day, nothing else to guess.
 const archiveName = () =>
@@ -45,7 +45,7 @@ export const DomainsExportImport = () => {
 
     return (
         <>
-            <ExportMenu
+            <ExportImportButtons
                 state={state}
                 onExport={askExport}
                 onImportFile={(file) => state.doImport(file, { pick })}

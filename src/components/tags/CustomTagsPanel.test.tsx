@@ -10,8 +10,8 @@ beforeAll(() => {
     Element.prototype.scrollIntoView = vi.fn();
 });
 
-/** Open the accordion, which is where its content first mounts. Named,
- *  because the summary also carries the export/import button. */
+/** Open the accordion, which is where its content first mounts. Named, so the
+ *  toggle is picked out whatever else the section grows. */
 const expand = () =>
     fireEvent.click(screen.getByRole('button', { name: /Custom tags/i }));
 

@@ -33,7 +33,6 @@ export const AppSettings = () => {
     return (
         <SectionAccordion
             label='controls.settings'
-            summaryActions={<DomainsExportImport />}
             slotProps={autoscrollSlotProps(ref)}
             detailsRef={ref}
             icon={<Settings sx={{ mr: 1 }} />}
@@ -129,6 +128,7 @@ export const AppSettings = () => {
                 <ResetDatabaseButton />
                 <HiddenTabs />
                 <ResetTabOrderButton />
+                <DomainsExportImport />
                 <Version />
             </SectionAccordion>
     );

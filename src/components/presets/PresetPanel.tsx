@@ -8,7 +8,7 @@ import {
     Typography,
 } from '@mui/material';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { get } from 'lodash-es';
 import { SelectInputBase } from '../controls/SelectInputBase';
 import { autoscrollSlotProps } from '../controls/utils';
@@ -17,10 +17,8 @@ import { useCurrentTab } from '../../hooks/useCurrentTab';
 import { useTranslate } from '../../i18n/I18nContext';
 import { db } from '../history/db';
 import { useAppSelector } from '../../redux/hooks';
-import { collectPresets } from '../../utils/export/domain';
 import { PresetCard } from './PresetCard';
 import { SavePresetButton } from './SavePresetButton';
-import { ExportImport } from '../export/ExportImport';
 
 export const PresetPanel = ({ ...props }: ListProps) => {
     const tr = useTranslate();
@@ -42,22 +40,10 @@ export const PresetPanel = ({ ...props }: ListProps) => {
     }, [tabFilter, search]);
     const presets = useMemo(() => presetsRaw ?? [], [presetsRaw]);
     const tabs = useAppSelector((s) => get(s, ['config', 'tabs'], {})) ?? {};
-    const collect = useCallback(
-        async () => collectPresets(presets.map((p) => p.id)),
-        [presets],
-    );
     const ref = useRef<HTMLElement>(null);
     return (
         <SectionAccordion
             label='presets.title'
-            summaryActions={
-                <ExportImport
-                    domain='presets'
-                    collect={collect}
-                    filtered={search !== ''}
-                    count={presets.length}
-                />
-            }
             sx={{ width: { xs: '100%', sm: '75%', md: '50%' } }}
             slotProps={autoscrollSlotProps(ref)}
             detailsRef={ref}

@@ -26,11 +26,11 @@ const download = (blob: Blob, name: string) => {
 export type ImportOption = { domain: Domain; count: number };
 
 // Shared export/import logic. `doExport` runs collect → hoist → zip → download
-// for one domain whose records the caller has already narrowed down (a panel
-// exporting its current filter); `doExportDomains` does the same for whole
-// domains taken from the registry, which is what the all-in-one archive is.
-// `doImport` reads a zip and restores it. All report progress and honor an
-// interrupt flag. `quiet` (single-item export) skips the progress UI.
+// for records the caller has picked out itself — one preset, one session — and
+// `doExportDomains` does the same for whole domains taken from the registry,
+// which is what the all-in-one archive of the settings is. `doImport` reads a
+// zip and restores the domains of it the user agreed to. All report progress
+// and honor an interrupt flag. `quiet` (single-item export) skips the UI.
 export const useExportImport = () => {
     const tr = useTranslate();
     const [progress, setProgress] = useState(0);
@@ -129,10 +129,8 @@ export const useExportImport = () => {
         async (
             file: File,
             opts?: {
-                // Write only this domain: what a panel's own import button does.
-                domain?: Domain;
                 // Ask the user which domains to write. Called only when the
-                // archive carries more than one and no `domain` was fixed.
+                // archive carries more than one.
                 pick?: (options: ImportOption[]) => Promise<Domain[]>;
             },
         ) => {
@@ -151,18 +149,7 @@ export const useExportImport = () => {
                     return;
                 }
                 let domains = inArchive;
-                if (opts?.domain) {
-                    if (!domains.includes(opts.domain)) {
-                        toast.error(
-                            tr('toasts.import_domain_mismatch', {
-                                got: domains.join(', '),
-                                want: opts.domain,
-                            }),
-                        );
-                        return;
-                    }
-                    domains = [opts.domain];
-                } else if (domains.length > 1 && opts?.pick) {
+                if (domains.length > 1 && opts?.pick) {
                     // One domain needs no asking: there is only one thing the
                     // archive can mean.
                     const counts = recordsPerDomain(manifest.records);

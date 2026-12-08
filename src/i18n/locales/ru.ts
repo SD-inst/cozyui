@@ -123,7 +123,6 @@ const translation = {
         export: 'Экспорт',
         import: 'Импорт',
         export_item: 'Экспорт',
-        export_import: 'Экспорт / импорт',
         please_wait: 'Пожалуйста, подождите...',
         denoise: 'денойз',
         upscale: 'увеличение',
@@ -652,10 +651,6 @@ const translation = {
             'Держать оба видео на одной позиции воспроизведения (и синхронный play/pause), чтобы сравнивать один и тот же момент',
     },
     export: {
-        confirm_title: 'Экспорт',
-        confirm_count: 'Будет экспортировано: %{n}.',
-        confirm_filtered:
-            'Применён текущий фильтр — будет выгружена только отфильтрованная часть.',
         exported: 'Экспортировано: %{n}',
         domains_title: 'Экспорт',
         domains_hint: 'Выберите, что положить в архив.',
@@ -760,7 +755,6 @@ const translation = {
         error_exporting_database: 'Ошибка при экспорте истории: %{err}',
         error_exporting: 'Ошибка экспорта: %{err}',
         error_importing: 'Ошибка импорта: %{err}',
-        import_domain_mismatch: 'Архив для «%{got}», не для «%{want}»',
         error_uploading: 'Ошибка при загрузке изображения: %{err}',
         array_overflow:
             'Нельзя добавить больше изображений. Удалите или сбросьте одно из существующих.',

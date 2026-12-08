@@ -17,8 +17,6 @@ import { useTranslate } from '../../i18n/I18nContext';
 import { buildTagIndex } from '../../utils/tagIndex';
 import { autoscrollSlotProps } from '../controls/utils';
 import { SectionAccordion } from '../controls/SectionAccordion';
-import { ExportImport } from '../export/ExportImport';
-import { collectTags } from '../../utils/export/domain';
 import { CustomTag, db } from '../history/db';
 
 // Aliases are typed as one comma-separated line: the same shape the danbooru
@@ -215,13 +213,6 @@ export const CustomTagsPanel = () => {
         <SectionAccordion
             label='customTags.title'
             lazyContent
-            summaryActions={
-                <ExportImport
-                    domain='tags'
-                    collect={collectTags}
-                    count={tags.length}
-                />
-            }
             slotProps={autoscrollSlotProps(ref)}
             detailsRef={ref}
             icon={<Label sx={{ mr: 1 }} />}
