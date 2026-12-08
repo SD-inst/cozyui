@@ -294,6 +294,21 @@ export const recordsPerDomain = (records: RawRecord[]): Partial<Record<Domain, n
     return counts;
 };
 
+// Which domains a set of records really carries, in the order they are listed
+// everywhere. A domain the user asked for but that held nothing is not among
+// them: an archive names only what it actually holds, and an archive that would
+// hold nothing at all is never written.
+export const domainsInRecords = (records: RawRecord[]): Domain[] => {
+    const found = new Set<Domain>();
+    for (const record of records) {
+        const domain = domainOfTable(record.table);
+        if (domain) {
+            found.add(domain);
+        }
+    }
+    return DOMAIN_ORDER.filter((domain) => found.has(domain));
+};
+
 // ---- Restore (write an incoming archive's records into the DB) ----
 // History is additive (auto-id); the other domains are idempotent (same UUID).
 // `domains` picks which of the archive's domains to write — the user is asked
@@ -323,6 +338,11 @@ export const restore = async (
     });
     const unhoisted = unhoistBlobs(chosen, files);
     const usedTables = [...new Set(unhoisted.map((r) => r.table))];
+    if (!usedTables.length) {
+        // Nothing to write — and IndexedDB refuses a transaction over an empty
+        // scope, so there is none to open either.
+        return 0;
+    }
     let n = 0;
     await db.transaction(
         'rw',

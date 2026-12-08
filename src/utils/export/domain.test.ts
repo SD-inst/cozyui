@@ -6,6 +6,7 @@ import {
     collectHistory,
     collectTags,
     collectDomains,
+    domainsInRecords,
     recordsPerDomain,
     restore,
 } from './domain';
@@ -230,6 +231,30 @@ describe('domain collect → archive → restore round-trip', () => {
         expect(records).toHaveLength(2);
         expect(seen[0]).toBe(0);
         expect(seen.at(-1)).toBe(1);
+    });
+
+    it('an archive that carries no records at all imports as nothing', async () => {
+        // The archive of a section the user picked but that was empty. Writing
+        // it back must not open a database transaction over no tables at all —
+        // Dexie refuses that outright.
+        const zip = await makeArchive(['presets'], []);
+        await expect(importArchive(zip)).resolves.toBe(0);
+    });
+
+    it('a domain that held nothing is not named by the archive', async () => {
+        await db.presets.add({
+            id: 'p1',
+            name: 'My preset',
+            tab: 't2i',
+            values: '{}',
+            timestamp: 1,
+        });
+        // tags: nothing in them, though the user picked them.
+        const records = await collectDomains(['presets', 'tags']);
+        expect(domainsInRecords(records)).toEqual(['presets']);
+        // And an export that gathered nothing at all names nothing — which is
+        // the exporter's signal not to write such an archive in the first place.
+        expect(domainsInRecords([])).toEqual([]);
     });
 
     it('an archive that names its domain the old way still imports', async () => {

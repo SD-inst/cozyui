@@ -665,6 +665,7 @@ const translation = {
         phase_collecting: 'Reading the database…',
         phase_packing: 'Packing the archive…',
         cancelled: 'Export cancelled — nothing was saved.',
+        empty: 'Nothing to export — the sections you picked are empty.',
     },
     import: {
         imported: 'Imported %{n} item(s)',
@@ -676,6 +677,7 @@ const translation = {
         phase_unpacking: 'Reading the archive…',
         phase_writing: 'Writing to the database…',
         cancelled: 'Import cancelled — nothing was written.',
+        empty: 'The archive holds no records — nothing was imported.',
     },
     moss_bb: {
         edit: 'Bounding Boxes',

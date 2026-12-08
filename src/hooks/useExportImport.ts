@@ -5,6 +5,7 @@ import { buildArchive, readArchive } from '../utils/export/archive';
 import {
     Progress,
     collectDomains,
+    domainsInRecords,
     recordsPerDomain,
     restore,
 } from '../utils/export/domain';
@@ -26,10 +27,11 @@ const download = (blob: Blob, name: string) => {
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 };
 
-// A cancelled run has to be as loud as a finished one: the dialog holding
-// the progress vanishes in the same moment, and a notice that flashes by leaves
-// the user guessing whether the archive was written after all.
-const CANCELLED_TOAST = { duration: 7000 };
+// A run that ends without producing anything — cancelled, or with nothing to
+// produce in the first place — has to be as loud as a finished one: the dialog
+// it ran in vanishes in the same moment, and a notice that flashes by leaves
+// the user guessing whether the archive was written or read after all.
+const NOTICE_TOAST = { duration: 7000 };
 
 // What an archive offers to import: a domain and how many records of it are in
 // there. The importer shows these to the user when there is more than one.
@@ -42,8 +44,10 @@ export type WorkPhase = 'collecting' | 'packing' | 'unpacking' | 'writing';
 // Shared export/import logic. `doExport` runs collect → hoist → zip → download
 // for records the caller has picked out itself — one preset, one session — and
 // `doExportDomains` does the same for whole domains taken from the registry,
-// which is what the all-in-one archive of the settings is. `doImport` reads a
-// zip and restores the domains of it the user agreed to.
+// which is what the all-in-one archive of the settings is. Either way the
+// archive names the domains its records actually come from, and nothing is
+// written when they come from none. `doImport` reads a zip and restores the
+// domains of it the user agreed to.
 //
 // Every step is interruptible and reports progress: an interrupted export
 // downloads nothing at all, and an interrupted import leaves the database as it
@@ -62,7 +66,6 @@ export const useExportImport = () => {
 
     const runExport = useCallback(
         async (
-            domains: Domain[],
             collect: (onProgress?: Progress) => Promise<RawRecord[]>,
             opts?: { quiet?: boolean; name?: string },
         ) => {
@@ -80,11 +83,15 @@ export const useExportImport = () => {
                     throw interrupted();
                 }
             };
+            // A section with nothing in it reports no steps at all; its slice
+            // of the bar is simply over.
+            const part = (done: number, total: number) =>
+                Math.round((total ? done / total : 1) * 100) / 100;
             try {
                 const records = await collect((done, total) => {
                     stopped();
                     if (!quiet) {
-                        setProgress(Math.round((done / total) * 40));
+                        setProgress(Math.round(part(done, total) * 40));
                     }
                 });
                 const { records: hoisted, files } = await hoistBlobs(
@@ -92,10 +99,19 @@ export const useExportImport = () => {
                     (done, total) => {
                         stopped();
                         if (!quiet) {
-                            setProgress(40 + Math.round((done / total) * 30));
+                            setProgress(40 + Math.round(part(done, total) * 30));
                         }
                     },
                 );
+                // Only the sections that really have something go into the
+                // archive: it names what it carries, and a section that was
+                // empty carries nothing. An archive of nothing at all would be
+                // a file the user then wonders about.
+                const carried = domainsInRecords(hoisted);
+                if (!carried.length) {
+                    toast(tr('export.empty'), NOTICE_TOAST);
+                    return;
+                }
                 if (!quiet) {
                     setPhase('packing');
                 }
@@ -103,7 +119,7 @@ export const useExportImport = () => {
                     format: EXPORT_FORMAT,
                     version: EXPORT_VERSION,
                     created: Date.now(),
-                    domains,
+                    domains: carried,
                     count: records.length,
                     records: hoisted,
                     files: [...files.values()].map(
@@ -124,14 +140,14 @@ export const useExportImport = () => {
                 // Checked once more right before the file is handed over: an
                 // archive the user cancelled must not appear in their downloads.
                 stopped();
-                download(blob, opts?.name ?? `${domains.join('+')}.zip`);
+                download(blob, opts?.name ?? `${carried.join('+')}.zip`);
                 toast.success(tr('export.exported', { n: records.length }));
             } catch (e) {
                 if (!interrupt.current) {
                     toast.error(tr('toasts.error_exporting', { err: String(e) }));
                     console.error(e);
                 } else if (!quiet) {
-                    toast.error(tr('export.cancelled'), CANCELLED_TOAST);
+                    toast.error(tr('export.cancelled'), NOTICE_TOAST);
                 }
             } finally {
                 if (!quiet) {
@@ -145,16 +161,15 @@ export const useExportImport = () => {
 
     const doExport = useCallback(
         (
-            domain: Domain,
             collect: (onProgress?: Progress) => Promise<RawRecord[]>,
             opts?: { quiet?: boolean; name?: string },
-        ) => runExport([domain], collect, opts),
+        ) => runExport(collect, opts),
         [runExport],
     );
 
     const doExportDomains = useCallback(
         (domains: Domain[], opts?: { name?: string }) =>
-            runExport(domains, (onProgress) => collectDomains(domains, onProgress), opts),
+            runExport((onProgress) => collectDomains(domains, onProgress), opts),
         [runExport],
     );
 
@@ -180,6 +195,13 @@ export const useExportImport = () => {
                     stopped();
                     setProgress(Math.round((done / total) * 50));
                 });
+                if (!manifest.records.length) {
+                    // An archive with no records — written by an older build,
+                    // or by hand. There is nothing to write back, and the
+                    // database would be asked for a transaction over nothing.
+                    toast(tr('import.empty'), NOTICE_TOAST);
+                    return;
+                }
                 const inArchive = manifestDomains(manifest);
                 if (!inArchive.length) {
                     toast.error(tr('import.no_domains'));
@@ -210,13 +232,20 @@ export const useExportImport = () => {
                         setProgress(50 + Math.round((done / total) * 50));
                     },
                 );
+                if (!n) {
+                    // An old archive can name a domain it never filled, and the
+                    // user can pick exactly that one. Saying "imported 0" would
+                    // read as a success that did something.
+                    toast(tr('import.empty'), NOTICE_TOAST);
+                    return;
+                }
                 toast.success(tr('import.imported', { n }));
             } catch (e) {
                 if (!interrupt.current) {
                     toast.error(tr('toasts.error_importing', { err: String(e) }));
                     console.error(e);
                 } else {
-                    toast.error(tr('import.cancelled'), CANCELLED_TOAST);
+                    toast.error(tr('import.cancelled'), NOTICE_TOAST);
                 }
             } finally {
                 setProgress(0);

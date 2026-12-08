@@ -29,7 +29,7 @@ export const ExportItemButton = ({
     const text = label ?? tr('controls.export_item');
     const onClick = (e: MouseEvent) => {
         e.stopPropagation();
-        doExport(domain, collect, {
+        doExport(collect, {
             quiet: true,
             name: archiveFilename(name, domain),
         });
