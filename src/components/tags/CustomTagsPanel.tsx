@@ -134,10 +134,23 @@ const TagRow = ({ tag }: { tag: CustomTag }) => {
                 </>
             ) : (
                 <>
-                    <Box sx={{ flexGrow: 1, minWidth: 160 }}>
+                    {/* `flex-basis: 160px`, not `minWidth`: with wrapping on, a
+                        row whose hypothetical size is the whole text would move
+                        to the next line and leave the buttons behind. The text
+                        wraps itself, however long or unbroken it is. */}
+                    <Box
+                        sx={{
+                            flex: '1 1 160px',
+                            minWidth: 0,
+                            overflowWrap: 'anywhere',
+                        }}
+                    >
                         <Typography variant='body1'>{tag.name}</Typography>
                         {!!tag.alias.length && (
-                            <Typography variant='caption' color='text.secondary'>
+                            <Typography
+                                variant='caption'
+                                color='text.secondary'
+                            >
                                 {tag.alias.join(', ')}
                             </Typography>
                         )}
