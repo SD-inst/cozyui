@@ -32,6 +32,24 @@ export const parseStructuredPrompt = (
 };
 
 /**
+ * Looks one section up by name, ignoring case: `pickSection(sections, 'abc')`
+ * finds the content of a `// ABC` header as well as of `// abc`, so a caller
+ * does not have to guess which capitalisation the model answered with.
+ */
+export const pickSection = (
+    sections: Record<string, string>,
+    name: string,
+): string | undefined => {
+    const direct = sections[name];
+    if (direct !== undefined) {
+        return direct;
+    }
+    const lower = name.toLowerCase();
+    const key = Object.keys(sections).find((k) => k.toLowerCase() === lower);
+    return key === undefined ? undefined : sections[key];
+};
+
+/**
  * Builds a structured prompt from named sections, in the given order.
  * Empty sections (empty/absent values) are skipped.
  */

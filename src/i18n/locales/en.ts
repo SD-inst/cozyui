@@ -293,6 +293,7 @@ const translation = {
         group_any: 'Any',
         tab_any: 'Any',
         merge_loras: 'merge LoRAs',
+        caption: 'caption',
         lyrics: 'lyrics',
         lyrics_strength: 'lyrics strength',
         vocal_volume: 'vocal volume',
@@ -311,6 +312,8 @@ const translation = {
         mode_full: 'Full (melody + chords)',
         mode_melody: 'Melody only',
         repetition_penalty: 'repetition penalty',
+        loop_depth_abc: 'loop depth (ABC)',
+        loop_depth_music: 'loop depth (music)',
         multiplier: 'multiplier',
         interpolation_multiplier: 'interpolation multiplier',
         size_mp: 'size in megapixels',
@@ -373,8 +376,8 @@ const translation = {
             'The current chat will be cleared and the current prompt will be loaded into the chat input for refinement.',
         chat_placeholder_right: 'Chat with AI for prompt suggestions',
         chat_mode: 'Chat mode',
-        yue2_chat_mode_generation: 'Generation',
-        yue2_chat_mode_editing: 'Editing',
+        chat_mode_generation: 'Generation',
+        chat_mode_editing: 'Editing',
         send_to_prompt: 'Send to prompt',
         regenerate: 'Regenerate',
         prompt_duplicate: 'duplicate prompt',
@@ -497,6 +500,8 @@ const translation = {
             "Samplers guide denoising using different algorithms. Some are more correct and produce more details, but they're slower. Experiment and see for yourself.",
         scheduler:
             'Defines time step distribution. There are usually 1000 steps in these models, but we only sample 10-50 instead. Scheduler decides which exact steps out of 1000 to choose. May increase or decrease quality and artifacts.',
+        loop_depth:
+            'How many passes the language model makes through its shared layers for each generated token. More passes make generation slower; the default is the value the model was evaluated with.',
         flow_shift: 'Increase to stabilize motion at low number of steps (<20)',
         tea_cache:
             "Defines whether to reuse the previous step results. If the first layer's output changed by less than N compared to the previous step (0.1 or 10% by default), the last layer's output is reused instead of doing a full calculation. If you get floaty background that follows other movements, try reducing this.",

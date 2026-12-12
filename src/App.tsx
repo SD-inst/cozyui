@@ -18,6 +18,7 @@ import { PresetPanel } from './components/presets/PresetPanel';
 import { SessionsPanel } from './components/sessions/SessionsPanel';
 import { CustomTagsPanel } from './components/tags/CustomTagsPanel';
 import { AppSettings } from './components/settings/AppSettings';
+import { ACEMusicFlashTab } from './components/tabs/audio/ACEMusicFlash';
 import { ACEStepTab } from './components/tabs/audio/ACEStep';
 import { ChatterboxTab } from './components/tabs/audio/ChatterboxTTS';
 import { ChatterboxDialogTab } from './components/tabs/audio/ChatterboxTTSDialog';
@@ -165,6 +166,7 @@ function App() {
                                 {BreezeSingleSpeakerTab}
                                 {BreezeMultiSpeakerTab}
                                 {Drama3Tab}
+                                {ACEMusicFlashTab}
                                 {ACEStepTab}
                                 {SongBloomTab}
                                 {YuE2Tab}

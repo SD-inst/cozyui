@@ -555,8 +555,9 @@ Top-level `llm` section of `public/conf/config.json` (type `llmConfigType` in `s
 | [`ChatComponent.tsx`](src/components/chat/ChatComponent.tsx) | Accordion chat: message list, CONNECTING/THINKING indicators, input, send / new-chat / clear / abort / refine buttons |
 | [`BouncingTextIndicator.tsx`](src/components/chat/BouncingTextIndicator.tsx) | Bouncing-letters status indicator (single component, `text` prop): CONNECTING — between request and first stream chunk; THINKING — while reasoning streams. One-shot auto-scroll to itself, see "Auto-Scroll" below |
 | [`ChatMessage.tsx`](src/components/chat/ChatMessage.tsx) | Single message: text (`pre-wrap`) + wrapping media row (image thumbs and compact videos — 100px, no controls, click to play/pause) |
-| [`prompts/*.ts`](src/components/chat/prompts/) | System prompts per mode: `minimaxH3T2V.ts`, `minimaxH3I2V.ts`, `minimaxH3R2V.ts` |
+| [`prompts/*.ts`](src/components/chat/prompts/) | System prompts per mode: `minimaxH3T2V.ts`, `minimaxH3I2V.ts`, `minimaxH3R2V.ts`, `aceMusicFlash.ts` |
 | [`useOpenAIChat.ts`](src/hooks/useOpenAIChat.ts) | Chat state, streaming, `sendMessage(content, context?, media?)` (which imports the system prompt it sends — see "Chat system prompts are lazy chunks"), per-tab IndexedDB persistence (`db.chatLogs`) |
+| [`useStructuredPromptReceiver.ts`](src/hooks/useStructuredPromptReceiver.ts) | Splits one structured chat answer into the several form fields it belongs to — see "One answer, several fields" |
 | [`useMessageProcessor.ts`](src/hooks/useMessageProcessor.ts) | `processUserMessage(text, media?)` → message with processed media parts |
 | [`useImageProcessor.ts`](src/hooks/useImageProcessor.ts) | `processImage` (fetch → JPEG → `image_url` base64), `processVideo` (fetch → `input_video` base64) |
 | [`useImageURL.ts`](src/hooks/useImageURL.ts) | `useImageURLs` — filenames → `/api/view` URLs (a `noCache` token kept per file, see "Result Handling") |
@@ -607,6 +608,16 @@ Images use the standard format: `{ "type": "image_url", "image_url": { "url": "d
 - [`useMiniMaxH3ImageFirstMessageTransform`](src/hooks/useMiniMaxH3ImageFirstMessageTransform.ts) (H3 Image): `aspect=A:B` from the resolution selector, then `description=...` — the caption is composed for the canvas it will be rendered on.
 - [`useMiniMaxH3ImageEditFirstMessageTransform`](src/hooks/useMiniMaxH3ImageEditFirstMessageTransform.ts) (H3 Image Edit): `edited_image=Picture 1` and `reference_images=Picture 2, ...` for the rows of the `images` array, then `description=...`. The numbering mirrors `ChatComponent`'s attachment filter (`skip_chat` and empty rows dropped) so a label names the thumbnail the model was actually given. With the custom-aspect toggle on, an `aspect=A:B` line says which canvas the result will be rendered on instead of the edited picture's.
 - [`useDrama3FirstMessageTransform`](src/hooks/useDrama3FirstMessageTransform.ts) (Drama3 TTS): `speakers=Anna = <|speaker:0|>, Bob = <|speaker:1|>`, then `description=...`. The line is the cast list the model needs to write the `<|speaker:N|>` tags itself, and the only place a character name ever reaches it — the script it answers with holds tags, never names. Built from the same `drama3Cast` the generation handler reads, so the names, the `voices.voiceN` slots and the tags cannot drift apart.
+
+### One answer, several fields — IMPORTANT
+
+Some models take more than one text: YuE2 wants a style and its lyrics, ACE Music Flash a caption and its lyrics. The chat has one answer and one place to write it, so the answer is a **structured prompt** — `// section` headers with the content starting on the next line — written by the model verbatim and split by the tab, never by the chat:
+
+- The model is told to answer with nothing but the sections (see `yue2.ts`, `aceMusicFlash.ts`); the same `// name` format is used in the other direction, when a mode sends the current field values to the model as its first message — [`buildStructuredPrompt`](src/utils/structuredPrompt.ts) assembles it, [`parseStructuredPrompt`](src/utils/structuredPrompt.ts) reads it back, and the mode's `extractText` recovers the user's own words from it for "new chat" / "edit message".
+- The chat writes the answer into one **transient** form field (`promptFieldName`, `prompt` by default), which no control of the tab owns. [`useStructuredPromptReceiver`](src/hooks/useStructuredPromptReceiver.ts) watches that field, writes each section into the field it names, then clears and unregisters the transient one — a `prompt` left behind would show up in every other tab's "send to" menu. The tab's `// section` → form field mapping is a module-level constant, because its identity is an effect dependency.
+- A section the answer did not include leaves its field untouched (`pickSection` returns `undefined`), which is how an editing answer that omits the optional `// ABC` keeps the field's own value. Section names match ignoring case, since a model that capitalises a header is one letter away from silently filling nothing.
+
+The tab is what knows which fields exist, so the section names of the two music chats are not the same (`// style` there, `// caption` here); only the format is shared.
 
 ### System Prompts (minimaxH3*)
 

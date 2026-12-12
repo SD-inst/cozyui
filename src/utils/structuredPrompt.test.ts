@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
     buildStructuredPrompt,
     parseStructuredPrompt,
+    pickSection,
 } from './structuredPrompt';
 
 describe('parseStructuredPrompt', () => {
@@ -46,6 +47,22 @@ describe('parseStructuredPrompt', () => {
     it('ignores content before the first header', () => {
         const out = parseStructuredPrompt('preamble\n// style\npop');
         expect(out).toEqual({ style: 'pop' });
+    });
+});
+
+describe('pickSection', () => {
+    it('reads a section by its exact name', () => {
+        expect(pickSection({ style: 'pop' }, 'style')).toBe('pop');
+    });
+
+    it('ignores case, so a header the model capitalised still lands', () => {
+        const sections = parseStructuredPrompt('// ABC\nX:1');
+        expect(pickSection(sections, 'abc')).toBe('X:1');
+        expect(pickSection(sections, 'ABC')).toBe('X:1');
+    });
+
+    it('is undefined for a section the answer did not include', () => {
+        expect(pickSection({ lyrics: 'x' }, 'abc')).toBeUndefined();
     });
 });
 

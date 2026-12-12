@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo } from 'react';
-import { useFormContext, useWatch } from 'react-hook-form';
+import { useCallback, useMemo } from 'react';
+import { useWatch } from 'react-hook-form';
 import { ChatComponent } from '../../chat/ChatComponent';
 import { AbcPlanningToggle } from '../../controls/AbcPlanningToggle';
 import { AbcResultPanel } from '../../controls/AbcResultPanel';
@@ -17,6 +17,7 @@ import { SelectInput } from '../../controls/SelectInput';
 import { SliderInput } from '../../controls/SliderInput';
 import { TextInput } from '../../controls/TextInput';
 import { WFTab } from '../../WFTab';
+import { useStructuredPromptReceiver } from '../../../hooks/useStructuredPromptReceiver';
 import { useTranslate } from '../../../i18n/I18nContext';
 import {
     buildStructuredPrompt,
@@ -55,32 +56,14 @@ Leave the shadows far behind
 We don't need to know tomorrow
 Tonight the whole world feels alive`;
 
-// Intercepts the transient `prompt` field the chat writes on "send to prompt",
-// splits the structured // sections, and distributes them into the real
-// fields (style / lyrics / abc). The transient field is cleared afterwards so
-// it never lingers in the form or other tabs' send menus.
-const useYuE2ChatReceiver = () => {
-    const { setValue, unregister } = useFormContext();
-    const promptValue = useWatch({ name: 'prompt' });
-    useEffect(() => {
-        if (!promptValue) {
-            return;
-        }
-        const sections = parseStructuredPrompt(promptValue);
-        if (sections.style !== undefined) {
-            setValue('style', sections.style);
-        }
-        if (sections.lyrics !== undefined) {
-            setValue('lyrics', sections.lyrics);
-        }
-        const abc = sections['ABC'] ?? sections['abc'];
-        if (abc !== undefined) {
-            setValue('abc', abc);
-        }
-        setValue('prompt', '');
-        unregister('prompt');
-    }, [promptValue, setValue, unregister]);
-};
+// The chat answers with one structured text; these are the sections it writes
+// and the fields each of them belongs to. Module level: the identity of the
+// mapping is an effect dependency of the receiver.
+const yuE2ChatSections: [string, string][] = [
+    ['style', 'style'],
+    ['lyrics', 'lyrics'],
+    ['abc', 'abc'],
+];
 
 const Content = () => {
     const tr = useTranslate();
@@ -113,12 +96,12 @@ const Content = () => {
         () => [
             {
                 id: 'generation',
-                label: tr('controls.yue2_chat_mode_generation'),
+                label: tr('controls.chat_mode_generation'),
                 systemPrompt: yue2GenerationPrompt,
             },
             {
                 id: 'editing',
-                label: tr('controls.yue2_chat_mode_editing'),
+                label: tr('controls.chat_mode_editing'),
                 systemPrompt: yue2EditingPrompt,
                 transformFirstMessage: editingTransform,
                 extractText: extractInstruction,
@@ -127,7 +110,7 @@ const Content = () => {
         [tr, editingTransform, extractInstruction],
     );
 
-    useYuE2ChatReceiver();
+    useStructuredPromptReceiver(yuE2ChatSections);
 
     return (
         <Layout>

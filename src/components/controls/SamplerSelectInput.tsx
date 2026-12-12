@@ -30,6 +30,7 @@ export const SamplerSelectInput = ({ ...props }: CustomSelectInputProps) => {
                 { text: 'Res 3M', value: 'res_3m' },
                 { text: 'Seeds 2', value: 'seeds_2' },
                 { text: 'Seeds 3', value: 'seeds_3' },
+                { text: 'AB3', value: 'ab3' },
             ]}
             defaultValue='res_multistep'
             tooltip='sampler'

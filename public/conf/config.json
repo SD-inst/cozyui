@@ -1196,6 +1196,75 @@
                 "type": "audio"
             }
         },
+        "ACE Music Flash": {
+            "api": "api/ace_music_flash.json",
+            "controls": {
+                "caption": {
+                    "id": "2",
+                    "field": "value"
+                },
+                "lyrics": {
+                    "id": "3",
+                    "field": "value"
+                },
+                "length": {
+                    "id": "4",
+                    "field": "value"
+                },
+                "steps": {
+                    "id": "10",
+                    "field": "steps"
+                },
+                "sampler": {
+                    "id": "10",
+                    "field": "sampler_name"
+                },
+                "scheduler": {
+                    "id": "10",
+                    "field": "scheduler"
+                },
+                "loop_depth_abc": {
+                    "id": "6",
+                    "field": "loop_depth"
+                },
+                "loop_depth_music": {
+                    "id": "7",
+                    "field": "loop_depth"
+                },
+                "temperature": {
+                    "id": "7",
+                    "field": "music_temperature"
+                },
+                "top_p": {
+                    "id": "7",
+                    "field": "music_top_p"
+                },
+                "top_k": {
+                    "id": "7",
+                    "field": "music_top_k"
+                },
+                "repetition_penalty": {
+                    "id": "7",
+                    "field": "music_repetition_penalty"
+                },
+                "seed": {
+                    "id": "5",
+                    "field": "seed"
+                },
+                "model": {
+                    "id": "handle",
+                    "node_id": "1",
+                    "field": "ckpt_name"
+                }
+            },
+            "result": {
+                "id": "13",
+                "type": "audio"
+            },
+            "defaults": {
+                "model": "acemusic/ace_music_v1_flash_int8_convrot.safetensors"
+            }
+        },
         "ACE Step": {
             "api": "api/ace_step.json",
             "controls": {
@@ -4780,6 +4849,9 @@
         },
         "yue2": {
             "filter": "yue2"
+        },
+        "acemusic": {
+            "filter": "acemusic/"
         }
     },
     "api": "/cui",
