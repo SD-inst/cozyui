@@ -7,6 +7,17 @@ process.env.VITE_APP_VERSION = execSync('git describe --tags --always --dirty')
     .toString('utf8')
     .replace(/^\s+|\s+$/g, '');
 
+// The ComfyUI the dev server proxies to. Local by default: a backend behind a
+// login would need the browser's cookies carried through the proxy, and the
+// dev server does not have them. `COMFYUI_URL=http://host:port yarn dev` points
+// it somewhere else without an edit.
+const comfyui = process.env.COMFYUI_URL ?? 'http://127.0.0.1:8188';
+
+// The app calls its backend `/cui/...` so a production deployment can mount it
+// under a prefix; a ComfyUI of our own is served at the root, so the proxy
+// takes the prefix off again.
+const stripPrefix = (path: string) => path.replace(/^\/cui/, '');
+
 // https://vite.dev/config/
 export default defineConfig({
     // Before react-swc: the icon imports it rewrites are still plain source.
@@ -16,14 +27,16 @@ export default defineConfig({
         host: '0.0.0.0',
         proxy: {
             '/cui/ws': {
-                target: 'ws://172.25.10.35:7861',
+                target: comfyui.replace(/^http/, 'ws'),
                 ws: true,
+                rewrite: stripPrefix,
             },
             '/cui/api': {
-                target: 'http://172.25.10.35:7861',
+                target: comfyui,
+                rewrite: stripPrefix,
             },
             '/lora_previews': {
-                target: 'http://172.25.10.35:7861',
+                target: comfyui,
             },
         },
     },
