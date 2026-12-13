@@ -71,7 +71,13 @@ export const SendResultButton = ({
 }: SendResultButtonProps) => {
     const tr = useTranslate();
     const bgref = useRef(null);
-    const { type } = useResultParam({ index });
+    // `index` is which picture of the media result is being sent — the lightbox
+    // passes the number of the slide. It is not the tab's result entry: a tab
+    // declaring `[images, text]` would answer picture #2 with the type of its
+    // caption, and then no receiver takes the file — the menu lists nothing,
+    // and a direct send writes a field the target drops. The type comes from
+    // the same entry `useResult` below reads the pictures from.
+    const { type } = useResultParam();
     const results = useResult();
     const [anchor, setAnchor] = useState(null);
     const { receivers } = useContext(WorkflowTabsContext);

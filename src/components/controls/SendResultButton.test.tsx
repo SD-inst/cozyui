@@ -29,7 +29,17 @@ vi.mock('../../hooks/useApiURL', () => ({
 const SOURCE_TAB = 'Src';
 const TARGET_TAB = 'Dst';
 
-const makeStore = () =>
+const image = (n: number) => ({
+    filename: `out-${n}.png`,
+    subfolder: '',
+    type: 'original',
+    url: `/view?filename=out-${n}.png`,
+});
+
+const makeStore = (
+    sourceResult: any = { id: '18', type: 'images' },
+    images: any[] = [image(1)],
+) =>
     configureStore({
         reducer: { progress, config, tab, preview },
         preloadedState: {
@@ -40,7 +50,7 @@ const makeStore = () =>
                     [SOURCE_TAB]: {
                         api: 'api/src.json',
                         controls: {},
-                        result: { id: '18', type: 'images' },
+                        result: sourceResult,
                     },
                 },
                 object_info: {},
@@ -68,14 +78,7 @@ const makeStore = () =>
                 result: {
                     [SOURCE_TAB]: {
                         '18': {
-                            images: [
-                                {
-                                    filename: 'out.png',
-                                    subfolder: '',
-                                    type: 'original',
-                                    url: '/view?filename=out.png',
-                                },
-                            ],
+                            images,
                         },
                     },
                 },
@@ -87,7 +90,11 @@ const makeStore = () =>
         middleware: (gdm: any) => gdm({ serializableCheck: false }),
     } as any);
 
-const renderButton = (store: ReturnType<typeof makeStore>, receivers: receiverType) => {
+const renderButton = (
+    store: ReturnType<typeof makeStore>,
+    receivers: receiverType,
+    props: Record<string, unknown> = {},
+) => {
     const ctx: TabContextValueType = {
         tab_name: SOURCE_TAB,
         api: SOURCE_TAB,
@@ -103,7 +110,11 @@ const renderButton = (store: ReturnType<typeof makeStore>, receivers: receiverTy
                     value={{ ...WorkflowTabsDefault, receivers }}
                 >
                     <FormProvider {...form}>
-                        <SendResultButton targetTab={TARGET_TAB} label='send_back' />
+                        <SendResultButton
+                            targetTab={TARGET_TAB}
+                            label='send_back'
+                            {...props}
+                        />
                     </FormProvider>
                 </WorkflowTabsContext.Provider>
             </TabContext.Provider>
@@ -141,17 +152,20 @@ const sendBackButton = () => {
     return btn;
 };
 
+// The result is fetched to be re-uploaded to the target tab; which name it is
+// sent under is what these tests are about, not the upload.
+const stubUploadFetch = () =>
+    vi.stubGlobal(
+        'fetch',
+        vi.fn(() =>
+            Promise.resolve({
+                blob: () => Promise.resolve(new Blob(['x'], { type: 'image/png' })),
+            }),
+        ),
+    );
+
 describe('SendResultButton sending straight to one tab', () => {
-    beforeEach(() => {
-        vi.stubGlobal(
-            'fetch',
-            vi.fn(() =>
-                Promise.resolve({
-                    blob: () => Promise.resolve(new Blob(['x'], { type: 'image/png' })),
-                }),
-            ),
-        );
-    });
+    beforeEach(stubUploadFetch);
 
     const send = async (receivers: receiverType) => {
         const store = makeStore();
@@ -197,5 +211,45 @@ describe('SendResultButton sending straight to one tab', () => {
     it('falls back to the default field when the target declares no receiver', async () => {
         const { values } = await send({});
         expect(values).toEqual({ image: 'sent.png' });
+    });
+});
+
+describe('SendResultButton in the lightbox of a tab with several results', () => {
+    // The lightbox hands the button the number of the picture being viewed,
+    // while a tab declares its results as a list — the picture, then the
+    // caption it came from. Reading the picture number as that list position
+    // turned picture #2 into a caption: no receiver takes a caption, so the
+    // "send to" menu listed nothing, and the direct send wrote a field the
+    // target has never heard of and drops.
+    const BATCH = [
+        { id: '18', type: 'images' },
+        { id: '52', type: 'text' },
+    ];
+    const receivers: receiverType = {
+        [TARGET_TAB]: [{ name: 'images', acceptedTypes: 'images' }],
+    };
+    const three = [image(1), image(2), image(3)];
+
+    beforeEach(stubUploadFetch);
+
+    it('sends the picture being viewed under the field its type names', async () => {
+        const store = makeStore(BATCH, three);
+        renderButton(store, receivers, { index: 1, icon: true });
+        fireEvent.click(
+            screen.getByRole('button', { name: /send result out-2\.png/i }),
+        );
+        await waitFor(() =>
+            expect(store.getState().tab.params.values).toEqual({
+                images: 'sent.png',
+            }),
+        );
+    });
+
+    it('lists the target in the menu for a picture that is not the first', async () => {
+        renderButton(makeStore(BATCH, three), receivers, { index: 1, icon: true });
+        fireEvent.click(screen.getByRole('button', { name: 'Send to...' }));
+        expect(
+            await screen.findByRole('menuitem', { name: TARGET_TAB }),
+        ).toBeInTheDocument();
     });
 });
