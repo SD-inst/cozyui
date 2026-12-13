@@ -975,6 +975,7 @@ This means:
 - Any conditional logic (e.g. inserting/removing nodes based on parameter values) must handle the full state change in a single call — there is no incremental update
 - If a node should not exist (e.g. switching from base to dev model), the handler must explicitly remove it from the current `api` object
 - **Do NOT delete nodes for disabled toggles** — if a toggle-controlled node is only inserted when `value === true`, just return early when `value === false`. The graph is reloaded fresh from the API JSON on each generation, so no leftover nodes exist
+- **A node a handler deletes when its toggle is off must be a leaf** — `applyPromptUpsample` drops the text-preview node so a stale caption cannot linger under the result, and `applyBypass` drops the node it routes around. If the workflow routes another node's input *through* one of those (a preview wedged between a switch and the node that consumes the switch's output), switching off leaves a reference to a deleted id and ComfyUI answers `Exception when validating inner node`. Wire consumers to the real source node and let the preview tap it as a side branch. Checked in `config.test.ts` for the Ideogram 4.6 Edit toggles.
 
 ### Handler execution order — IMPORTANT
 

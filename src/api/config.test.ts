@@ -2,7 +2,10 @@ import { readFileSync } from 'fs';
 import { dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
 import { describe, expect, it } from 'vitest';
-import { Workflow, isNodeRef } from './graph';
+import { NodeRef, Workflow, isNodeRef } from './graph';
+import { controlType } from '../redux/config';
+import { applyBypass } from '../components/controls/BypassHandler';
+import { applyPromptUpsample } from '../components/controls/PromptUpsampleHandler';
 import { getCreateVideoNodeId } from './utils';
 
 // The app config and its API workflows live in public/ (outside src/), so read
@@ -201,5 +204,46 @@ describe('config.json — control and result ids resolve in the API', () => {
 
     it('every direct control id and field, and every result id, exists', () => {
         expect(problems).toEqual([]);
+    });
+});
+
+/**
+ * A toggle that takes a node out of the run deletes it from the graph, so the
+ * workflow must not route anything *through* that node on its way somewhere
+ * else — a pass-through in the data path turns the toggle off into a
+ * validation error about the deleted id. Checked by running the tab's own
+ * handlers with each block off and looking for references that no longer
+ * resolve.
+ */
+describe('config.json — switching an optional block off leaves a sendable graph', () => {
+    const tab = 'Ideogram 4.6 Edit';
+    const tabCfg = config.tabs[tab];
+    const controls = tabCfg.controls ?? {};
+
+    const readApi = (): Workflow =>
+        read(`public/${tabCfg.api}`) as Workflow;
+
+    const control = (name: string): controlType =>
+        controls[name] as unknown as controlType;
+
+    const dangling = (api: Workflow): string[] =>
+        Object.entries(api).flatMap(([id, node]) =>
+            Object.entries(node.inputs)
+                .filter(([, v]) => isNodeRef(v) && !api[(v as NodeRef)[0]])
+                .map(([field, v]) => `${id}.${field} -> ${(v as NodeRef)[0]}`),
+        );
+
+    it('drops the text preview the caption panel reads', () => {
+        const api = readApi();
+        applyPromptUpsample(api, false, control('magic_prompt'), '');
+        expect(api['52']).toBeUndefined();
+        expect(dangling(api)).toEqual([]);
+    });
+
+    it('bypasses the snapback node the save node reads', () => {
+        const api = readApi();
+        applyBypass(api, false, control('snapback'));
+        expect(api['61']).toBeUndefined();
+        expect(dangling(api)).toEqual([]);
     });
 });
