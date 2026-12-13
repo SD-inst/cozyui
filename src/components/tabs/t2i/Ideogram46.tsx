@@ -39,12 +39,17 @@ const Content = () => {
                     defaultValue={true}
                     tooltip='magic_prompt'
                 />
-                {/* The canvas: the aspect list and the megapixel slider drive
-                    the workflow's own Resolution Selector, and the toggle under
-                    them replaces that node with a size picked by hand. Only one
-                    group shows at a time, but both stay mounted — a control
-                    that is not registered reads as a missing value when the
-                    generation runs. */}
+                {/* The canvas: the toggle sits above whichever pair drives it, so
+                    it stays put while the pair under it changes. The aspect list
+                    and the megapixel slider drive the workflow's own Resolution
+                    Selector; the toggle replaces that node with a size picked by
+                    hand. Both pairs stay mounted — a control that is not
+                    registered reads as a missing value when the generation
+                    runs. */}
+                <MiniMaxH3CustomResolution
+                    defaultWidth={1152}
+                    defaultHeight={1728}
+                />
                 <Box sx={customSize ? { display: 'none' } : undefined}>
                     <MiniMaxH3ResolutionSelector
                         name='aspect_ratio'
@@ -60,10 +65,6 @@ const Content = () => {
                         step={0.1}
                     />
                 </Box>
-                <MiniMaxH3CustomResolution
-                    defaultWidth={1152}
-                    defaultHeight={1728}
-                />
                 {/* 12 steps is the model's only preset (V4_6_TURBO_12), and it
                     runs without classifier-free guidance — there is no CFG to
                     offer; the sliders under Advanced parameters shape the
