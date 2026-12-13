@@ -9,7 +9,11 @@ import {
 } from '@mui/material';
 import { useContext, useRef, useState } from 'react';
 import { useResult, useResultParam } from '../../hooks/useResult';
-import { useSendResult } from '../../hooks/useSendResult';
+import {
+    acceptsType,
+    receiverFieldFor,
+    useSendResult,
+} from '../../hooks/useSendResult';
 import { useTabVisibility } from '../../hooks/useTabVisibility';
 import { useTranslate } from '../../i18n/I18nContext';
 import { WorkflowTabsContext } from '../contexts/WorkflowTabsContext';
@@ -70,14 +74,24 @@ export const SendResultButton = ({
     const { type } = useResultParam({ index });
     const results = useResult();
     const [anchor, setAnchor] = useState(null);
-    const handleSend = useSendResult({ targetTab, fields, index, fileField });
     const { receivers } = useContext(WorkflowTabsContext);
     const { userFilteredTabs } = useTabVisibility();
+    // The target's own declaration decides which of its fields the file goes
+    // into; the `fileField` prop is only the fallback for a target that
+    // declares no receiver for this result type.
+    const receiverField =
+        receiverFieldFor(receivers, targetTab, type) ?? fileField;
+    const handleSend = useSendResult({
+        targetTab,
+        fields,
+        index,
+        fileField: receiverField,
+    });
     const menu = Object.keys(receivers)
         .filter((tab) => userFilteredTabs.includes(tab))
         .flatMap((tab, ti) =>
             receivers[tab].map((field, fi): [JSX.Element, number] | null => {
-                if (field.acceptedTypes.includes(type)) {
+                if (acceptsType(field, type)) {
                     return [
                         <SendMenuItem
                             targetTab={tab}

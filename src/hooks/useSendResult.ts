@@ -1,6 +1,7 @@
 import { useFormContext } from 'react-hook-form';
 import toast from 'react-hot-toast';
 import { makeOutputUrl } from '../api/utils';
+import { receiverParametersType } from '../components/WFTab';
 import { useTranslate } from '../i18n/I18nContext';
 import { useAppDispatch } from '../redux/hooks';
 import { actionEnum, setParams, setTab } from '../redux/tab';
@@ -8,6 +9,34 @@ import { useApiURL } from './useApiURL';
 import { useResult } from './useResult';
 import { cleanUploadName } from '../utils/uploadName';
 import { uploadInputFile } from '../utils/uploadStore';
+
+/** Whether a declared receiver takes results of this type. */
+export const acceptsType = (
+    field: receiverParametersType,
+    type: string,
+): boolean =>
+    Array.isArray(field.acceptedTypes)
+        ? field.acceptedTypes.includes(type)
+        : field.acceptedTypes === type;
+
+/**
+ * Which field of `targetTab` a sent file belongs to.
+ *
+ * The target declares its receivers on its `WFTab`, and that name is the form
+ * field the restore writes — `useRestoreValues` skips a key the target has
+ * neither a config binding nor a mounted control for, so sending under the
+ * wrong name is a click that does nothing at all, with no error anywhere. The
+ * "send to" menu has always read the declaration; a button wired straight to
+ * one tab has to read it too rather than trust a default name.
+ */
+export const receiverFieldFor = (
+    receivers: Record<string, receiverParametersType[]>,
+    targetTab: string | undefined,
+    type: string,
+): string | undefined =>
+    targetTab
+        ? receivers[targetTab]?.find((f) => acceptsType(f, type))?.name
+        : undefined;
 
 export const useSendResult = ({
     targetTab,
