@@ -37,82 +37,27 @@ const Content = () => {
                     {tr('controls.ideogram_picture_numbering_note')}
                 </Typography>
                 <TextInput name='prompt' multiline sx={{ mt: 2, mb: 1 }} />
+                {/* The two things a chain of edits leans on stay in plain sight:
+                    the rewrite of the request, and the restoring of the pixels
+                    the edit did not touch. What they do with each other is what
+                    the sliders in Advanced parameters would tune. */}
                 <PromptUpsampleToggle
                     name='magic_prompt'
                     defaultValue={true}
                     tooltip='magic_prompt'
                 />
-                {/* Kept mounted and only hidden: an unregistered control reads
-                    as a missing value when the generation runs. */}
-                <Box sx={magic ? undefined : { display: 'none' }}>
-                    <SeedInput name='magic_seed' defaultValue={1024} />
-                    <SliderInput
-                        name='magic_temperature'
-                        defaultValue={0.7}
-                        min={0}
-                        max={2}
-                        step={0.01}
-                        tooltip='magic_temperature'
-                    />
-                    <SliderInput
-                        name='magic_top_k'
-                        defaultValue={20}
-                        min={0}
-                        max={200}
-                        step={1}
-                    />
-                    <SliderInput
-                        name='magic_top_p'
-                        defaultValue={0.8}
-                        min={0}
-                        max={1}
-                        step={0.01}
-                    />
-                </Box>
-                {/* 12 steps is the model's only preset (V4_6_TURBO_12), and it
-                    runs without classifier-free guidance — there is no CFG to
-                    offer, and the sigmas below are what shape the schedule. */}
-                <SliderInput name='steps' defaultValue={12} min={1} max={40} />
-                <SamplerSelectInput name='sampler' defaultValue='euler' />
                 <BypassToggle
                     name='snapback'
                     label='snapback'
                     defaultValue={true}
                     tooltip='snapback'
                 />
-                <Box sx={snapback ? undefined : { display: 'none' }}>
-                    <SliderInput
-                        name='snapback_threshold'
-                        defaultValue={15}
-                        min={0}
-                        max={255}
-                        step={0.5}
-                        tooltip='snapback_threshold'
-                    />
-                    <SliderInput
-                        name='snapback_blur'
-                        defaultValue={8}
-                        min={0}
-                        max={64}
-                        step={0.5}
-                        tooltip='snapback_blur'
-                    />
-                    <SliderInput
-                        name='snapback_feather'
-                        defaultValue={60}
-                        min={0}
-                        max={512}
-                        step={1}
-                        tooltip='snapback_feather'
-                    />
-                    <ToggleInput
-                        name='snapback_shade_match'
-                        defaultValue={true}
-                        tooltip='snapback_shade_match'
-                    />
-                </Box>
-                <SeedInput name='seed' defaultValue={1024} />
-                <LoraInput name='lora' type='ideogram' sx={{ mt: 1 }} />
+                {/* 12 steps is the model's only preset (V4_6_TURBO_12), and it
+                    runs without classifier-free guidance — there is no CFG to
+                    offer; the sliders under Advanced parameters shape the
+                    schedule those steps walk. */}
+                <SliderInput name='steps' defaultValue={12} min={1} max={40} />
+                <SamplerSelectInput name='sampler' defaultValue='euler' />
                 <AdvancedSettings>
                     <ModelSelectAutocomplete
                         name='model'
@@ -121,13 +66,41 @@ const Content = () => {
                         field='unet_name'
                         sx={{ mb: 2 }}
                     />
-                    <SliderInput
-                        name='magic_max_length'
-                        defaultValue={8192}
-                        min={512}
-                        max={16384}
-                        step={128}
-                    />
+                    {/* Each group is kept mounted and only hidden: an
+                        unregistered control reads as a missing value when the
+                        generation runs. */}
+                    <Box sx={magic ? undefined : { display: 'none' }}>
+                        <SeedInput name='magic_seed' defaultValue={1024} />
+                        <SliderInput
+                            name='magic_temperature'
+                            defaultValue={0.7}
+                            min={0}
+                            max={2}
+                            step={0.01}
+                            tooltip='magic_temperature'
+                        />
+                        <SliderInput
+                            name='magic_top_k'
+                            defaultValue={20}
+                            min={0}
+                            max={200}
+                            step={1}
+                        />
+                        <SliderInput
+                            name='magic_top_p'
+                            defaultValue={0.8}
+                            min={0}
+                            max={1}
+                            step={0.01}
+                        />
+                        <SliderInput
+                            name='magic_max_length'
+                            defaultValue={8192}
+                            min={512}
+                            max={16384}
+                            step={128}
+                        />
+                    </Box>
                     <SliderInput
                         name='schedule_mu'
                         defaultValue={1.25}
@@ -152,7 +125,40 @@ const Content = () => {
                         step={0.05}
                         tooltip='schedule_alpha'
                     />
+                    <Box sx={snapback ? undefined : { display: 'none' }}>
+                        <SliderInput
+                            name='snapback_threshold'
+                            defaultValue={15}
+                            min={0}
+                            max={255}
+                            step={0.5}
+                            tooltip='snapback_threshold'
+                        />
+                        <SliderInput
+                            name='snapback_blur'
+                            defaultValue={8}
+                            min={0}
+                            max={64}
+                            step={0.5}
+                            tooltip='snapback_blur'
+                        />
+                        <SliderInput
+                            name='snapback_feather'
+                            defaultValue={60}
+                            min={0}
+                            max={512}
+                            step={1}
+                            tooltip='snapback_feather'
+                        />
+                        <ToggleInput
+                            name='snapback_shade_match'
+                            defaultValue={true}
+                            tooltip='snapback_shade_match'
+                        />
+                    </Box>
                 </AdvancedSettings>
+                <LoraInput name='lora' type='ideogram' sx={{ mt: 1 }} />
+                <SeedInput name='seed' defaultValue={1024} />
             </GridLeft>
             <GridRight>
                 <ImageResult

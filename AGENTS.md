@@ -1021,7 +1021,7 @@ Wiring a new tab is two config ids: `cond_node_id` (the conditioning node) and `
 
 The edited picture also decides the canvas: `GetImageSize` (`60`) and the snapback's `reference` both read the same `LoadImage`, and `ReferenceMultiLatent` runs on `keep resolution`. There is deliberately no width/height or megapixel control — the output comes back at the size of the first reference, which is what lets a result be fed in again unchanged.
 
-**A control that maps to a node and is hidden by a toggle must stay mounted.** `GenerateButton` refuses to send when `getValues(name)` is `undefined`, so unmounting a direct control leaves a tab that cannot generate after a restore that had the toggle off. The magic-rewrite and snapback parameter groups are therefore wrapped in a `Box` with `display: 'none'`, not conditionally rendered.
+**A control that maps to a node and is hidden by a toggle must stay mounted.** `GenerateButton` refuses to send when `getValues(name)` is `undefined`, so unmounting a direct control leaves a tab that cannot generate after a restore that had the toggle off. The magic-rewrite and snapback parameter groups — which live under Advanced parameters together with the scheduler sliders, leaving the plain column the pictures, the prompt, the two toggles, steps and sampler — are therefore wrapped in a `Box` with `display: 'none'`, not conditionally rendered. A collapsed `AdvancedSettings` is safe on the same grounds: the MUI accordion keeps its children mounted, which is why P-H3 Edit can hold its `sampler` in there too.
 
 ### Ideogram 4.6 rewrites its prompt with the core switch, like the P-H3 upsampler
 
