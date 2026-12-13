@@ -1,5 +1,5 @@
 import { Workflow } from '../../api/graph';
-import { insertGraph } from '../../api/utils';
+import { clearNodeSlots, insertGraph } from '../../api/utils';
 import { controlType } from '../../redux/config';
 import { activeEntries } from '../../utils/arraySlots';
 
@@ -27,30 +27,6 @@ export const upsamplerPictures = (count: number): string =>
         (_, i) =>
             `<Picture ${i + 1}>: <|vision_start|><|image_pad|><|vision_end|>`,
     ).join('');
-
-/**
- * Drop the reference slots a previous run left behind, keeping only the
- * primary image. `BatchImagesNode` numbers its slots from 0 (`images.image0`),
- * `PH3ImageConditioning` from 1 (`images.image_1`), so the two nodes are
- * cleared with their own pattern.
- */
-const clearSlots = (
-    api: Workflow,
-    id: string,
-    pattern: RegExp,
-    keep: number,
-): void => {
-    const node = api[id];
-    if (!node) {
-        return;
-    }
-    for (const key of Object.keys(node.inputs)) {
-        const slot = key.match(pattern)?.[1];
-        if (slot !== undefined && parseInt(slot) > keep) {
-            delete node.inputs[key];
-        }
-    }
-};
 
 /**
  * Wire the image array of the P-H3 image edit workflow. The first active entry
@@ -102,8 +78,11 @@ export const applyPH3Images = (
     if (primary) {
         api[imageId].inputs.image = primary.image;
     }
-    clearSlots(api, batchId, /^images\.image(\d+)$/, 0);
-    clearSlots(api, condId, /^images\.image_(\d+)$/, 1);
+    // Each of the two nodes numbers its own slots — `BatchImagesNode` from 0
+    // (`images.image0`), `PH3ImageConditioning` from 1 (`images.image_1`) — and
+    // the edited image already sits in the first slot of each, so that one stays.
+    clearNodeSlots(api, batchId, /^images\.image(\d+)$/, 0);
+    clearNodeSlots(api, condId, /^images\.image_(\d+)$/, 1);
     refs.forEach((entry, idx) => {
         const base = insertGraph(api, {
             ':load': {

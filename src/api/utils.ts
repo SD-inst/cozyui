@@ -117,6 +117,32 @@ export const replaceNodeConnection = (
     return new_node_id;
 };
 
+/**
+ * Drop the numbered autogrow slots a previous run left behind on a node,
+ * keeping the ones numbered up to `keep`. An autogrow input writes one input
+ * per slot (`images.image0`, `images.image_1`, …) and every node names its own
+ * slots, so the caller supplies the pattern that matches them — and the graph
+ * is reloaded fresh per generation, which makes this the only place a stale
+ * slot from a run with more images can be cleared.
+ */
+export const clearNodeSlots = (
+    api: Workflow,
+    id: string,
+    pattern: RegExp,
+    keep: number,
+): void => {
+    const node = api[id];
+    if (!node) {
+        return;
+    }
+    for (const key of Object.keys(node.inputs)) {
+        const slot = key.match(pattern)?.[1];
+        if (slot !== undefined && parseInt(slot) > keep) {
+            delete node.inputs[key];
+        }
+    }
+};
+
 export const makeOutputUrl = (apiUrl: string, r: any) => {
     if (r.url) {
         return r.url;

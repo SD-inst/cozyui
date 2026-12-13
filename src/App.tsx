@@ -35,6 +35,7 @@ import { PH3Tab } from './components/tabs/t2i/PH3';
 import { PH3EditTab } from './components/tabs/i2i/PH3Edit';
 import { H3ImageTab } from './components/tabs/t2i/H3Image';
 import { H3ImageEditTab } from './components/tabs/i2i/H3ImageEdit';
+import { Ideogram46EditTab } from './components/tabs/i2i/Ideogram46Edit';
 import { HiDreamO1Tab } from './components/tabs/i2i/HiDreamO1';
 import { Hunyan15I2VTab } from './components/tabs/i2v/Hunyuan15I2V';
 import { Hunyan15T2VTab } from './components/tabs/t2v/Hunyuan15T2V';
@@ -141,6 +142,7 @@ function App() {
                                 {Flux2KleinImageEditTab}
                                 {PH3EditTab}
                                 {H3ImageEditTab}
+                                {Ideogram46EditTab}
                                 {WanI2VITTab}
                                 {LTX2I2VTab}
                                 {LTX23I2VTab}

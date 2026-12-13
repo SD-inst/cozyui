@@ -79,6 +79,22 @@ const translation = {
             'the upsampler sees the images as <Picture 1>, <Picture 2>… — address them like that in the request',
         chat_picture_numbering_note:
             'the chat and the model both see the images as <Picture 1>, <Picture 2>… — the first one is the picture being edited, address them like that in the request',
+        ideogram_picture_numbering_note:
+            'the model numbers the pictures by their order here: image 1 is the one being edited, the rest are references it can take a subject, a product or a style from',
+        magic_prompt: 'magic prompt (rewrite the prompt into a caption)',
+        magic_seed: 'magic prompt seed',
+        magic_temperature: 'rewrite temperature',
+        magic_top_k: 'rewrite top K',
+        magic_top_p: 'rewrite top P',
+        magic_max_length: 'rewrite max length',
+        snapback: 'snapback',
+        snapback_threshold: 'snapback threshold',
+        snapback_blur: 'snapback blur',
+        snapback_feather: 'snapback feather',
+        snapback_shade_match: 'snapback shade match',
+        schedule_mu: 'schedule mu',
+        schedule_std: 'schedule std',
+        schedule_alpha: 'schedule alpha',
         drop_files_here: 'Drop the files here...',
         drop_files_desc:
             "Drag'n'drop some files here, or click to select files",
@@ -566,6 +582,26 @@ const translation = {
             'Max length of the audio reference in seconds; the node truncates longer clips to this.',
         audio_max_tokens_help:
             'Token budget for the audio reference (0 = no cap). The audio VAE encodes up to this many tokens.',
+        magic_prompt:
+            'Ideogram 4.6 reads a structured caption rather than a sentence, and magic prompt writes that caption for you — with the text encoder and its magic-prompt LoRA, on this machine. The caption it produced is shown under the result. Switch this off to send your prompt to the model exactly as written.',
+        magic_temperature:
+            'How freely the rewriter picks its words. 0 is greedy decoding: the same prompt always rewrites the same way. The default is what the magic-prompt LoRA was sampled with.',
+        snapback:
+            "Brings back the pixels the edit did not touch, taken from the picture being edited, so a long chain of edits does not drift. Turn it off when the edit is meant to change the whole image — a subtle restyle, for instance, which snapback would otherwise partly undo.",
+        snapback_threshold:
+            'Mean RGB difference (0-255), measured after blurring, from which a pixel counts as changed and keeps the edited value.',
+        snapback_blur:
+            'How much the difference between the two pictures is blurred before it is thresholded. More blur merges small changed areas into one.',
+        snapback_feather:
+            'Width in pixels of the blend from the changed areas back to the original picture. 0 keeps a hard edge around what was edited.',
+        snapback_shade_match:
+            'Shifts the colors of the edit to match the original picture just outside the changed area, so a re-rendered background does not leave a seam.',
+        schedule_mu:
+            'Center of the noise schedule. 1.25 is the Ideogram 4.6 preset, 0.0 the Ideogram 4 one.',
+        schedule_std:
+            'Spread of the noise schedule. 2.25 for Ideogram 4.6, 1.75 for Ideogram 4.',
+        schedule_alpha:
+            'How much the size of the picture shifts the schedule center: mu + alpha * log(pixels / 512²). 0.25 for Ideogram 4.6, 0.5 for Ideogram 4.',
     },
     presets: {
         title: 'Presets',

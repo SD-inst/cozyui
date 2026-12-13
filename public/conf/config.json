@@ -3136,6 +3136,126 @@
                 "model": "h3/minimax_h3_image_pruned_int8_convrot.safetensors"
             }
         },
+        "Ideogram 4.6 Edit": {
+            "api": "api/ideogram_4_6_edit.json",
+            "controls": {
+                "images": {
+                    "id": "handle",
+                    "image_node_id": "55",
+                    "cond_node_id": "59",
+                    "magic_node_id": "7"
+                },
+                "prompt": {
+                    "id": "5",
+                    "field": "value"
+                },
+                "magic_prompt": {
+                    "id": "handle",
+                    "node_id": "8",
+                    "field": "switch",
+                    "preview_node_id": "52"
+                },
+                "magic_seed": {
+                    "id": "7",
+                    "field": "seed"
+                },
+                "magic_temperature": {
+                    "id": "7",
+                    "field": "temperature"
+                },
+                "magic_top_k": {
+                    "id": "7",
+                    "field": "top_k"
+                },
+                "magic_top_p": {
+                    "id": "7",
+                    "field": "top_p"
+                },
+                "magic_max_length": {
+                    "id": "7",
+                    "field": "max_length"
+                },
+                "steps": {
+                    "id": "15",
+                    "field": "steps"
+                },
+                "sampler": {
+                    "id": "10",
+                    "field": "sampler_name"
+                },
+                "schedule_mu": {
+                    "id": "15",
+                    "field": "mu"
+                },
+                "schedule_std": {
+                    "id": "15",
+                    "field": "std"
+                },
+                "schedule_alpha": {
+                    "id": "15",
+                    "field": "alpha"
+                },
+                "snapback": {
+                    "id": "handle",
+                    "bypass_node_id": "61",
+                    "consumer_node_id": "18",
+                    "consumer_field": "images",
+                    "source_node_id": "14"
+                },
+                "snapback_threshold": {
+                    "id": "61",
+                    "field": "change_threshold"
+                },
+                "snapback_blur": {
+                    "id": "61",
+                    "field": "blur"
+                },
+                "snapback_feather": {
+                    "id": "61",
+                    "field": "feather"
+                },
+                "snapback_shade_match": {
+                    "id": "61",
+                    "field": "shade_match"
+                },
+                "seed": {
+                    "id": "89",
+                    "field": "value"
+                },
+                "model": {
+                    "id": "handle",
+                    "node_id": "1",
+                    "field": "unet_name"
+                },
+                "lora": {
+                    "id": "handle"
+                }
+            },
+            "handler_options": {
+                "lora_params": {
+                    "lora_input_name": "model",
+                    "api_input_name": "model",
+                    "output_node_ids": ["12"],
+                    "output_idx": 0,
+                    "class_name": "LoraLoaderModelOnly",
+                    "strength_field_name": "strength_model",
+                    "name_field_name": "lora_name"
+                }
+            },
+            "result": [
+                {
+                    "id": "18",
+                    "type": "images"
+                },
+                {
+                    "id": "52",
+                    "type": "text"
+                }
+            ],
+            "defaults": {
+                "model": "ideogram/ideogram_4.6_bf16.safetensors"
+            }
+        },
         "Chroma Upscale": {
             "api": "api/chroma_upscale.json",
             "controls": {
@@ -4801,6 +4921,9 @@
         },
         "flux2_klein": {
             "filter": "flux2_klein/"
+        },
+        "ideogram": {
+            "filter": "ideogram/"
         },
         "hidream": {
             "filter": "hidream/"
