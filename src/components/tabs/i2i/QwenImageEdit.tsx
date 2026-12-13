@@ -1,6 +1,5 @@
 import { useEventCallback } from '@mui/material';
 import { Workflow } from '../../../api/graph';
-import { insertGraph } from '../../../api/utils';
 import { controlType } from '../../../redux/config';
 import { useQwenModelHandler } from '../../../hooks/useQwenModelHandler';
 import { useRegisterHandler } from '../../contexts/TabContext';
@@ -16,6 +15,10 @@ import { GridBottom, GridLeft, GridRight, Layout } from '../../controls/Layout';
 import { LoraInput } from '../../controls/LoraInput';
 import { ModelSelectAutocomplete } from '../../controls/ModelSelectAutocomplete';
 import { PromptInput } from '../../controls/PromptInput';
+import {
+    QwenReferenceEntry,
+    applyQwenReferenceImages,
+} from '../../controls/QwenReferenceImagesHandler';
 import { SamplerSelectInput } from '../../controls/SamplerSelectInput';
 import { SchedulerSelectInput } from '../../controls/SchedulerSelectInput';
 import { SeedInput } from '../../controls/SeedInput';
@@ -24,64 +27,12 @@ import { TeaCacheInput } from '../../controls/TeaCacheInput';
 import { WFTab } from '../../WFTab';
 import { useWatchForm } from '../../../hooks/useWatchForm';
 
-type ReferenceType = {
-    image: string;
-    size: number;
-    skip?: boolean;
-}[];
-
 const newValue = { size: 1 };
 
 const ReferenceImages = ({ name }: { name: string }) => {
     const handler = useEventCallback(
-        (api: Workflow, value: ReferenceType, control: controlType) => {
-            if (
-                !value ||
-                !value.length ||
-                !control.positive_node_id ||
-                !control.negative_node_id ||
-                !control.vae_encode_node_id
-            ) {
-                return;
-            }
-            value.forEach((v, idx) => {
-                if (!v.image || v.skip) {
-                    return;
-                }
-                const graph = {
-                    ':1': {
-                        inputs: {
-                            image: v.image,
-                        },
-                        class_type: 'LoadImage',
-                        _meta: {
-                            title: 'Load Image',
-                        },
-                    },
-                    ':2': {
-                        inputs: {
-                            upscale_method: 'lanczos',
-                            megapixels: v.size,
-                            resolution_steps: 1,
-                            image: [':1', 0],
-                        },
-                        class_type: 'ImageScaleToTotalPixels',
-                        _meta: {
-                            title: 'Scale Image to Total Pixels',
-                        },
-                    },
-                };
-                const nodeID = insertGraph(api, graph);
-                const outputNode = [nodeID + ':2', 0];
-                api[control.positive_node_id].inputs['image' + (idx + 1)] =
-                    outputNode;
-                api[control.negative_node_id].inputs['image' + (idx + 1)] =
-                    outputNode;
-                if (idx === 0) {
-                    api[control.vae_encode_node_id].inputs.pixels = outputNode;
-                }
-            });
-        },
+        (api: Workflow, value: QwenReferenceEntry[], control: controlType) =>
+            applyQwenReferenceImages(api, value, control),
     );
     useRegisterHandler({ name, handler });
     return (
@@ -107,7 +58,7 @@ const ReferenceImages = ({ name }: { name: string }) => {
 };
 
 const Content = () => {
-    const images: ReferenceType = useWatchForm('reference_images');
+    const images: QwenReferenceEntry[] = useWatchForm('reference_images');
     const { handler: modelHandler, isNunchaku } = useQwenModelHandler();
     return (
         <Layout>
