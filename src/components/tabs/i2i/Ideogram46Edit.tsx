@@ -157,6 +157,12 @@ const Content = () => {
                         />
                     </Box>
                 </AdvancedSettings>
+                <SliderInput
+                    name='batch_size'
+                    min={1}
+                    max={10}
+                    defaultValue={1}
+                />
                 <LoraInput name='lora' type='ideogram' sx={{ mt: 1 }} />
                 <SeedInput name='seed' defaultValue={1024} />
             </GridLeft>

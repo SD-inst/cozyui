@@ -191,8 +191,8 @@
         0
       ],
       "latent_image": [
-        "59",
-        2
+        "92",
+        0
       ]
     },
     "class_type": "SamplerCustomAdvanced",
@@ -347,6 +347,19 @@
     "class_type": "SomethingToString",
     "_meta": {
       "title": "Something To String"
+    }
+  },
+  "92": {
+    "inputs": {
+      "amount": 1,
+      "samples": [
+        "59",
+        2
+      ]
+    },
+    "class_type": "RepeatLatentBatch",
+    "_meta": {
+      "title": "Repeat Latent Batch"
     }
   }
 }

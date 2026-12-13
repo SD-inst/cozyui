@@ -3181,6 +3181,10 @@
                     "id": "handle",
                     "resolution_node_id": "16"
                 },
+                "batch_size": {
+                    "id": "17",
+                    "field": "batch_size"
+                },
                 "steps": {
                     "id": "15",
                     "field": "steps"
@@ -3291,6 +3295,10 @@
                 "schedule_alpha": {
                     "id": "15",
                     "field": "alpha"
+                },
+                "batch_size": {
+                    "id": "92",
+                    "field": "amount"
                 },
                 "snapback": {
                     "id": "handle",

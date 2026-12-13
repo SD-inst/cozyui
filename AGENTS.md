@@ -1023,6 +1023,8 @@ Wiring a new tab is two config ids: `cond_node_id` (the conditioning node) and `
 
 The edited picture also decides the canvas: `GetImageSize` (`60`) and the snapback's `reference` both read the same `LoadImage`, and `ReferenceMultiLatent` runs on `keep resolution`. There is deliberately no width/height or megapixel control — the output comes back at the size of the first reference, which is what lets a result be fed in again unchanged.
 
+Batching needs a node here where the T2I sibling needs none: its `EmptyFlux2LatentImage` takes a `batch_size` of its own, while this latent comes out of the reference path, which has no batch input. So [ideogram_4_6_edit.json](public/api/ideogram_4_6_edit.json) carries a `RepeatLatentBatch` (`92`) between `ReferenceMultiLatent` and the sampler — always present, `amount` 1 by default, driven by the tab's `batch_size` control, so a run of one sends the graph it sent before.
+
 **A control that maps to a node and is hidden by a toggle must stay mounted.** `GenerateButton` refuses to send when `getValues(name)` is `undefined`, so unmounting a direct control leaves a tab that cannot generate after a restore that had the toggle off. The magic-rewrite and snapback parameter groups — which live under Advanced parameters together with the scheduler sliders, leaving the plain column the pictures, the prompt, the two toggles, steps and sampler — are therefore wrapped in a `Box` with `display: 'none'`, not conditionally rendered. A collapsed `AdvancedSettings` is safe on the same grounds: the MUI accordion keeps its children mounted, which is why P-H3 Edit can hold its `sampler` in there too.
 
 ### Ideogram 4.6 rewrites its prompt with the core switch, like the P-H3 upsampler
