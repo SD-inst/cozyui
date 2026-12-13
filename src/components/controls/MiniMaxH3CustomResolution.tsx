@@ -12,33 +12,47 @@ import { ToggleInput } from './ToggleInput';
 
 const defaultValue: MiniMaxH3CustomResolutionValue = {
     enabled: false,
-    // The size the default aspect + megapixels pair picks (16:9 at 0.4 MP,
-    // rounded to the multiple of 32), so toggling this on does not change the
-    // resolution by itself.
+    // The size the H3 video tab's default aspect + megapixels pair picks
+    // (16:9 at 0.4 MP, rounded to the multiple of 32) — the fallback for a tab
+    // that does not pass the pair it starts on.
     width: 864,
     height: 480,
 };
 
 /**
- * A canvas for the H3 video run picked by hand instead of the aspect list +
- * megapixel slider: the toggle replaces every reference to the run's
- * `ResolutionSelector` with the picked width/height (see
- * `applyMiniMaxH3CustomResolution`), and while it is on the width/height
- * control with its keep-area/keep-aspect/swap buttons is shown. Sizes snap to
- * the H3 multiple of 32 at generation time.
+ * A canvas picked by hand instead of the aspect list + megapixel slider: the
+ * toggle replaces every reference to the run's `ResolutionSelector` with the
+ * picked width/height (see `applyMiniMaxH3CustomResolution`), and while it is
+ * on the width/height control with its keep-area/keep-aspect/swap buttons is
+ * shown. Sizes snap to the multiple of 32 at generation time.
+ *
+ * The starting size is the one the tab's own aspect + megapixels pair works
+ * out to, so that switching the toggle on does not move the canvas by itself —
+ * which is why the tabs pass their own pair.
  */
 export const MiniMaxH3CustomResolution = ({
     name = 'custom_resolution',
     maxWidth = 2048,
     maxHeight = 2048,
+    defaultWidth = defaultValue.width,
+    defaultHeight = defaultValue.height,
     sx,
     ...props
 }: {
     name?: string;
     maxWidth?: number;
     maxHeight?: number;
+    defaultWidth?: number;
+    defaultHeight?: number;
 } & BoxProps) => {
-    const value = useWatch({ name, defaultValue });
+    const value = useWatch({
+        name,
+        defaultValue: {
+            ...defaultValue,
+            width: defaultWidth,
+            height: defaultHeight,
+        },
+    });
     const { getValues } = useFormContext();
     const handler = useEventCallback(
         (
@@ -69,8 +83,8 @@ export const MiniMaxH3CustomResolution = ({
                     heightName={`${name}.height`}
                     widthLabel='width'
                     heightLabel='height'
-                    defaultWidth={defaultValue.width}
-                    defaultHeight={defaultValue.height}
+                    defaultWidth={defaultWidth}
+                    defaultHeight={defaultHeight}
                     maxWidth={maxWidth}
                     maxHeight={maxHeight}
                     step={32}

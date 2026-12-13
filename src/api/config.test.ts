@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { NodeRef, Workflow, isNodeRef } from './graph';
 import { controlType } from '../redux/config';
 import { applyBypass } from '../components/controls/BypassHandler';
+import { applyMiniMaxH3CustomResolution } from '../components/controls/MiniMaxH3CustomResolutionHandler';
 import { applyPromptUpsample } from '../components/controls/PromptUpsampleHandler';
 import { getCreateVideoNodeId } from './utils';
 
@@ -208,42 +209,103 @@ describe('config.json — control and result ids resolve in the API', () => {
 });
 
 /**
- * A toggle that takes a node out of the run deletes it from the graph, so the
- * workflow must not route anything *through* that node on its way somewhere
- * else — a pass-through in the data path turns the toggle off into a
- * validation error about the deleted id. Checked by running the tab's own
- * handlers with each block off and looking for references that no longer
- * resolve.
+ * A control that takes a node out of the run must leave nothing pointing at
+ * it — a workflow that routes another node's input *through* one of those
+ * (a preview wedged between a switch and the node that consumes the switch's
+ * output) turns the control into a validation error about the deleted id, and
+ * a source node whose consumers were not rewired does the same. Checked by
+ * running each such control's own handler over its own workflow: ComfyUI
+ * validates every node it is sent, so one reference to a removed id is enough
+ * to refuse the whole run.
  */
-describe('config.json — switching an optional block off leaves a sendable graph', () => {
-    const tab = 'Ideogram 4.6 Edit';
-    const tabCfg = config.tabs[tab];
-    const controls = tabCfg.controls ?? {};
+describe('config.json — a control that drops a node leaves a sendable graph', () => {
+    /** Every input still pointing at `gone`, which the control just removed. */
+    const leftPointingAt = (api: Workflow, gone: string): string[] =>
+        Object.entries(api)
+            .flatMap(([id, node]) =>
+                Object.entries(node.inputs)
+                    .filter(([, v]) => isNodeRef(v) && (v as NodeRef)[0] === gone)
+                    .map(([field]) => `${id}.${field}`),
+            )
+            .sort();
 
-    const readApi = (): Workflow =>
-        read(`public/${tabCfg.api}`) as Workflow;
+    type Case = {
+        label: string;
+        run: () => { api: Workflow; removed?: string };
+    };
 
-    const control = (name: string): controlType =>
-        controls[name] as unknown as controlType;
+    const cases: Case[] = Object.entries(config.tabs).flatMap(
+        ([tab, tabCfg]): Case[] =>
+            Object.entries(tabCfg.controls ?? {}).flatMap(
+                ([name, control]): Case[] => {
+                    const load = () => read(`public/${tabCfg.api}`) as Workflow;
+                    const c = control as unknown as controlType;
+                    if (control.preview_node_id) {
+                        return [
+                            {
+                                label: `${tab}.${name} drops its text preview`,
+                                run: () => {
+                                    const api = load();
+                                    applyPromptUpsample(api, false, c, '');
+                                    return {
+                                        api,
+                                        removed: control.preview_node_id,
+                                    };
+                                },
+                            },
+                        ];
+                    }
+                    if (control.bypass_node_id) {
+                        return [
+                            {
+                                label: `${tab}.${name} routes around the node it bypasses`,
+                                run: () => {
+                                    const api = load();
+                                    applyBypass(api, false, c);
+                                    return {
+                                        api,
+                                        removed: control.bypass_node_id,
+                                    };
+                                },
+                            },
+                        ];
+                    }
+                    if (control.resolution_node_id) {
+                        return [
+                            {
+                                label: `${tab}.${name} sizes the run without its resolution node`,
+                                run: () => {
+                                    const api = load();
+                                    applyMiniMaxH3CustomResolution(
+                                        api,
+                                        { enabled: true, width: 1024, height: 1024 },
+                                        c,
+                                        1024,
+                                        1024,
+                                    );
+                                    return {
+                                        api,
+                                        removed: control.resolution_node_id,
+                                    };
+                                },
+                            },
+                        ];
+                    }
+                    return [];
+                },
+            ),
+    );
 
-    const dangling = (api: Workflow): string[] =>
-        Object.entries(api).flatMap(([id, node]) =>
-            Object.entries(node.inputs)
-                .filter(([, v]) => isNodeRef(v) && !api[(v as NodeRef)[0]])
-                .map(([field, v]) => `${id}.${field} -> ${(v as NodeRef)[0]}`),
-        );
-
-    it('drops the text preview the caption panel reads', () => {
-        const api = readApi();
-        applyPromptUpsample(api, false, control('magic_prompt'), '');
-        expect(api['52']).toBeUndefined();
-        expect(dangling(api)).toEqual([]);
+    it.each(cases)('$label', ({ run }) => {
+        const { api, removed } = run();
+        if (!removed) {
+            return;
+        }
+        expect(api[removed]).toBeUndefined();
+        expect(leftPointingAt(api, removed)).toEqual([]);
     });
 
-    it('bypasses the snapback node the save node reads', () => {
-        const api = readApi();
-        applyBypass(api, false, control('snapback'));
-        expect(api['61']).toBeUndefined();
-        expect(dangling(api)).toEqual([]);
+    it('found the controls it means to cover', () => {
+        expect(cases.length).toBeGreaterThanOrEqual(5);
     });
 });
