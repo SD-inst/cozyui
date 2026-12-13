@@ -284,6 +284,7 @@ export const ArrayInput = ({
     max = -1,
     listMode = false,
     receiverFieldName,
+    receiverPlacement = 'append',
     targetFieldName,
     renderItem,
     onAddClick,
@@ -303,6 +304,12 @@ export const ArrayInput = ({
     max?: number;
     listMode?: boolean;
     receiverFieldName?: string;
+    // Where a file arriving from another tab (useSendResult) is placed.
+    // `append` is the first empty slot, or a new slot at the end;
+    // `replace-first` overwrites the first slot and leaves the rows behind it
+    // alone — for a tab whose first row is the picture it edits, where a
+    // send-back is the next iteration of that picture, not an extra reference.
+    receiverPlacement?: 'append' | 'replace-first';
     targetFieldName?: string;
     renderItem?: (item: any, index: number) => ReactNode;
     onAddClick?: () => void;
@@ -376,17 +383,38 @@ export const ArrayInput = ({
                 ...clone(newValue),
                 ...omit(f as object, 'id'),
             }));
-            const idx = next.findIndex((e) => !e[keyField]);
-            if (idx >= 0) {
-                next[idx] = { ...next[idx], [keyField]: rawValue };
-            } else if (max === -1 || next.length < max) {
-                next.push({ ...clone(newValue), [keyField]: rawValue });
+            if (receiverPlacement === 'replace-first') {
+                // The first row is the one this tab edits, so the sent
+                // picture takes that slot; the references behind it are what
+                // the next iteration still wants to see.
+                if (next.length) {
+                    next[0] = { ...next[0], [keyField]: rawValue };
+                } else {
+                    next.push({ ...clone(newValue), [keyField]: rawValue });
+                }
             } else {
-                toast.error(tr('toasts.array_overflow'));
+                const idx = next.findIndex((e) => !e[keyField]);
+                if (idx >= 0) {
+                    next[idx] = { ...next[idx], [keyField]: rawValue };
+                } else if (max === -1 || next.length < max) {
+                    next.push({ ...clone(newValue), [keyField]: rawValue });
+                } else {
+                    toast.error(tr('toasts.array_overflow'));
+                }
             }
             setValue(name, next);
         }
-    }, [rawValue, name, setValue, keyField, newValue, fields, max, tr]);
+    }, [
+        rawValue,
+        name,
+        setValue,
+        keyField,
+        newValue,
+        fields,
+        max,
+        receiverPlacement,
+        tr,
+    ]);
     const prevFieldsLen = useRef(0);
     useEffect(() => {
         const prev = prevFieldsLen.current;
@@ -451,6 +479,20 @@ export const ArrayInput = ({
             return;
         }
         unregister(receiverFieldName);
+        if (receiverPlacement === 'replace-first') {
+            if (value.length) {
+                update(0, {
+                    ...value[0],
+                    [targetFieldName]: receiverFieldValue,
+                });
+            } else {
+                append({
+                    ...clone(newValue),
+                    [targetFieldName]: receiverFieldValue,
+                });
+            }
+            return;
+        }
         for (let index = 0; index < value.length; index++) {
             if (!value[index][targetFieldName]) {
                 update(index, {
@@ -471,6 +513,7 @@ export const ArrayInput = ({
     }, [
         receiverFieldValue,
         receiverFieldName,
+        receiverPlacement,
         targetFieldName,
         value,
         newValue,
@@ -551,20 +594,14 @@ export const ArrayInput = ({
         e: React.ChangeEvent<HTMLInputElement>,
     ) => {
         const files = e.target.files;
-        if (!files || !files.length) {
-            return;
-        }
         try {
-            for (const file of Array.from(files)) {
-                if (value.length >= max && max !== -1) {
-                    toast.error(tr('toasts.array_overflow'));
-                    break;
-                }
-                const filename = await uploadFile(file);
-                append({ ...clone(newValue), [keyField]: filename });
+            // `appendFiles` decides how many of the picked files still fit.
+            // Checking the cap per iteration would not: `value` is this
+            // render's snapshot, so its length would sit still through every
+            // awaited upload and a multi-file pick would walk past `max`.
+            if (files?.length) {
+                await appendFiles(Array.from(files));
             }
-        } catch (err) {
-            toast.error(tr('toasts.error_uploading', { err: err }));
         } finally {
             if (fileInputRef.current) {
                 fileInputRef.current.value = '';

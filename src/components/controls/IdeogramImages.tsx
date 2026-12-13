@@ -21,10 +21,20 @@ const newValue = {};
  * a forced empty slot only puts a broken thumbnail on the screen. That one
  * image is required is the tab's business — its Generate button stays locked
  * until a row carries a file.
+ *
+ * The tab sends its own result back, and that result is the next iteration of
+ * the edited picture, so `receiverPlacement='replace-first'` puts it in row 1
+ * and keeps the references behind it — appending instead would leave the tab
+ * editing the picture it just replaced.
+ *
+ * The cap is not the node's (it takes up to fifty slots, and
+ * `ReferenceMultiLatent` a hundred): the model budgets reference *tokens*,
+ * roughly a thousand of them per megapixel and twenty thousand in total, so ten
+ * pictures is already more than a run can carry.
  */
 export const IdeogramImages = ({
     name = 'images',
-    max = 4,
+    max = 10,
 }: {
     name?: string;
     max?: number;
@@ -44,6 +54,9 @@ export const IdeogramImages = ({
             newValue={newValue}
             max={max}
             receiverFieldName='image'
+            // the tab sends its own result back as the next iteration of the
+            // edited picture, not as one more reference
+            receiverPlacement='replace-first'
             targetFieldName='image'
             hideChatToggle
         >

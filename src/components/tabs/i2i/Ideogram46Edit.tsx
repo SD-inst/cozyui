@@ -32,7 +32,7 @@ const Content = () => {
     return (
         <Layout>
             <GridLeft>
-                <IdeogramImages name='images' max={4} />
+                <IdeogramImages name='images' />
                 <Typography variant='caption' color='textSecondary'>
                     {tr('controls.ideogram_picture_numbering_note')}
                 </Typography>

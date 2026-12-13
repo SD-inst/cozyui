@@ -35,6 +35,14 @@ vi.mock('../../hooks/useReuploadLost', () => ({
 vi.mock('react-hot-toast', () => ({
     default: { error: vi.fn() },
 }));
+// The compact picker uploads every picked file before appending it; the upload
+// itself is not what these tests are about.
+vi.mock('../../utils/uploadStore', () => ({
+    uploadInputFile: vi.fn(async (file: File) => ({
+        name: 'up_' + file.name,
+        file,
+    })),
+}));
 // Compact mode gates its paste listener on the active tab; keep the real
 // TabContext (the harness renders its Provider) but stub the redux-backed hook.
 vi.mock(
@@ -872,6 +880,151 @@ describe('ArrayInput receiver fields', () => {
             expect(values.map((v) => v?.image)).toEqual([
                 'existing.png',
                 'sent_file.png',
+            ]);
+        });
+    });
+
+    it('replaces the first entry with a sent filename when asked to', async () => {
+        let formRef: any;
+        const HarnessReplaceFirst = () => {
+            const form = useForm({
+                defaultValues: {
+                    reference_images: [
+                        { image: 'edited.png' },
+                        { image: 'reference.png' },
+                    ],
+                },
+            });
+            useEffect(() => {
+                formRef = form;
+            }, [form]);
+
+            const ctx = makeCtx('I2I');
+
+            return (
+                <TabContext.Provider value={ctx}>
+                    <I18nContext.Provider
+                        value={{ ...defaultValue, polyglot, locale: 'en' }}
+                    >
+                        <FormProvider {...form}>
+                            <ArrayInput
+                                name='reference_images'
+                                max={10}
+                                newValue={{}}
+                                receiverPlacement='replace-first'
+                            >
+                                <input name='image' />
+                            </ArrayInput>
+                        </FormProvider>
+                    </I18nContext.Provider>
+                </TabContext.Provider>
+            );
+        };
+
+        render(<HarnessReplaceFirst />);
+
+        // A tab that edits its own result sends it back as the next iteration
+        // of the first picture: that row is replaced, the references behind it
+        // survive.
+        act(() => {
+            formRef?.setValue('reference_images', 'sent_file.png');
+        });
+
+        await waitFor(() => {
+            const values = formRef?.getValues(
+                'reference_images',
+            ) as any[];
+            expect(values.map((v) => v?.image)).toEqual([
+                'sent_file.png',
+                'reference.png',
+            ]);
+        });
+    });
+});
+
+// ============================================================================
+// Compact file picker: the cap
+// ============================================================================
+
+describe('ArrayInput compact file picker', () => {
+    const HarnessPick = ({
+        max,
+        existing = 0,
+    }: {
+        max: number;
+        existing?: number;
+    }) => {
+        const form = useForm({
+            defaultValues: {
+                ref_videos: Array.from({ length: existing }, (_, i) => ({
+                    video: `old${i}.mp4`,
+                })),
+            },
+        });
+        const ctx = makeCtx('R2V');
+
+        return (
+            <TabContext.Provider value={ctx}>
+                <I18nContext.Provider
+                    value={{ ...defaultValue, polyglot, locale: 'en' }}
+                >
+                    <FormProvider {...form}>
+                        <ArrayInput
+                            name='ref_videos'
+                            keyField='video'
+                            max={max}
+                            newValue={{ video: '' }}
+                        >
+                            <input name='video' />
+                        </ArrayInput>
+                        <span data-testid='values'>
+                            {JSON.stringify(form.watch('ref_videos'))}
+                        </span>
+                    </FormProvider>
+                </I18nContext.Provider>
+            </TabContext.Provider>
+        );
+    };
+
+    const pick = (names: string[]) => {
+        const input = document.querySelector(
+            'input[type=file]',
+        ) as HTMLInputElement;
+        expect(input).toBeTruthy();
+        // The picker hands the handler a FileList; jsdom cannot build one, and
+        // the handler only reads `files` and walks it.
+        Object.defineProperty(input, 'files', {
+            value: names.map((n) => new File(['x'], n, { type: 'image/png' })),
+            configurable: true,
+        });
+        fireEvent.change(input);
+    };
+
+    const videos = async () => {
+        const read = await screen.findByTestId('values');
+        return JSON.parse(read.textContent || '[]').map((v: any) => v.video);
+    };
+
+    it('caps a multi-file pick at the slots still free', async () => {
+        render(<HarnessPick max={2} />);
+
+        pick(['a.png', 'b.png', 'c.png', 'd.png']);
+
+        await waitFor(async () => {
+            expect(await videos()).toEqual(['up_a.png', 'up_b.png']);
+        });
+    });
+
+    it('counts the rows already there against the cap', async () => {
+        render(<HarnessPick max={3} existing={2} />);
+
+        pick(['a.png', 'b.png', 'c.png']);
+
+        await waitFor(async () => {
+            expect(await videos()).toEqual([
+                'old0.mp4',
+                'old1.mp4',
+                'up_a.png',
             ]);
         });
     });
