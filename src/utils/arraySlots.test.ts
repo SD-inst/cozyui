@@ -28,6 +28,12 @@ describe('activeEntries', () => {
         expect(activeEntries(null)).toEqual([]);
         expect(activeEntries(undefined)).toEqual([]);
     });
+
+    it('treats a bare filename as no entries', () => {
+        // A cross-tab send restores the array field as a string for the frame
+        // before ArrayInput folds it into a row; reading it must not throw.
+        expect(activeEntries('sent_file.png')).toEqual([]);
+    });
 });
 
 describe('roomForNewSlots', () => {

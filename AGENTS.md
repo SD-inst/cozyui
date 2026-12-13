@@ -1216,6 +1216,7 @@ The two flags are **independent** — each consumer reads only its own flag. The
 
 Where it's honored:
 - **Generation handlers** filter to the active entries before numbering slots or building nodes — use `activeEntries(entries)` from [`src/utils/arraySlots.ts`](src/utils/arraySlots.ts) (canonical, tested). Handlers that already gate on a per-item `enabled` toggle add `|| v.skip` to that check (`enabled` = permanent state, `skip` = temporary).
+- **The tab's own "is there anything to generate"** — read the list only through `activeEntries`, never with `.some`/`.map` on the watched value. A file arriving from another tab (`useSendResult` → `useRestoreValues`) lands as a **bare filename string** over the array field and `ArrayInput` folds it into a row on the effect that follows, so a tab that reads the field in that frame sees a string; `activeEntries` answers "no entries" where `[].some` would throw and take the whole tab down with it (it is how a send-back looks like "nothing happened").
 - **Chat** filters `skip_chat` in two places that must stay aligned: `ChatComponent` drops `skip_chat` items from the attached media (generic over `mediaFields`), and `useRefModsForChat` ([`src/hooks/useRefMods.ts`](src/hooks/useRefMods.ts)) skips them when computing the 1-based index for the `refmods=` line, so `Picture N` positions match the attached thumbnails.
 
 **Compact vs. positional renumbering — pick per consumer and keep it internally consistent:**
