@@ -1207,6 +1207,16 @@
                     "id": "3",
                     "field": "value"
                 },
+                "cover": {
+                    "id": "handle",
+                    "consumer_node_id": "7",
+                    "consumer_field": "abc",
+                    "encoder_name": "sheetsage2_bf16.safetensors",
+                    "abc_mode": "full"
+                },
+                "cover_audio": {
+                    "id": "skip"
+                },
                 "length": {
                     "id": "4",
                     "field": "value"
@@ -1223,13 +1233,13 @@
                     "id": "10",
                     "field": "scheduler"
                 },
-                "loop_depth_abc": {
-                    "id": "6",
-                    "field": "loop_depth"
-                },
-                "loop_depth_music": {
+                "loop_depth": {
                     "id": "7",
                     "field": "loop_depth"
+                },
+                "generate_abc": {
+                    "id": "7",
+                    "field": "use_abc"
                 },
                 "temperature": {
                     "id": "7",

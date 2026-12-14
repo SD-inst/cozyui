@@ -328,8 +328,10 @@ const translation = {
         mode_full: 'Full (melody + chords)',
         mode_melody: 'Melody only',
         repetition_penalty: 'repetition penalty',
-        loop_depth_abc: 'loop depth (ABC)',
-        loop_depth_music: 'loop depth (music)',
+        loop_depth: 'loop depth',
+        generate_abc: 'generate missing ABC',
+        cover: 'cover',
+        cover_audio: 'cover audio',
         multiplier: 'multiplier',
         interpolation_multiplier: 'interpolation multiplier',
         size_mp: 'size in megapixels',
@@ -518,6 +520,10 @@ const translation = {
             'Defines time step distribution. There are usually 1000 steps in these models, but we only sample 10-50 instead. Scheduler decides which exact steps out of 1000 to choose. May increase or decrease quality and artifacts.',
         loop_depth:
             'How many passes the language model makes through its shared layers for each generated token. More passes make generation slower; the default is the value the model was evaluated with.',
+        cover:
+            'Plays a new version of an uploaded recording: its melody and chords are transcribed into a score, and the new track is performed over that score, while the style, the voice and the instruments still come from the caption. Leave it off to generate from the caption alone.',
+        generate_abc:
+            'Write a score during the music stage when there is none. A cover already brings its score from the recording, so there the switch changes nothing.',
         flow_shift: 'Increase to stabilize motion at low number of steps (<20)',
         tea_cache:
             "Defines whether to reuse the previous step results. If the first layer's output changed by less than N compared to the previous step (0.1 or 10% by default), the last layer's output is reused instead of doing a full calculation. If you get floaty background that follows other movements, try reducing this.",

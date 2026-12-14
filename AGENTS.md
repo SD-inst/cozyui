@@ -1086,6 +1086,14 @@ And an anchored row skips **reference scaling** (`ref_image_size: scale` with `r
 - It switches **latent upscale off**, once: the bridge is crossfaded into the source frame for frame, so it has to come out on the source's own canvas, while the upscale pass targets a megapixel figure rounded to multiples of 32 and the anchor fit chain crops the clip to that canvas — through it the frozen frames stop lining up at the seams. Turning it back on is the user's call, and nothing re-disables it after.
 - **Writing the other tab goes through its persisted row.** A tab's form is `reset()` the moment the user switches away from it and restored from its `db.formState` row when they come back, so values written into a hidden tab's live form are gone before anyone can see them. `db.formState` is therefore the one place a cross-tab write survives, and `loopJoinState` merges into it — replacing the row would throw away what the tab held.
 
+### A cover borrows its melody from a recording through ABC — IMPORTANT
+
+The ACE Music Flash tab can perform a new version of an uploaded recording, and what carries the melody across is an **ABC score**: [`applyAbcCover`](src/components/controls/AbcCoverHandler.ts) inserts `LoadAudio` → `SheetSage2AudioToABC` and points the music node's `abc` input at the transcription, so the recording supplies melody and chords while the caption still supplies style, voice and instruments.
+
+The chain is **inserted, never shipped**. `TextEncodeAceMusicFlash` is reachable from the output in every run, and a `LoadAudio` naming nothing fails validation, so a generation without a cover must not carry an empty one — the workflow ships `abc` as a literal `""` and the cover fills it in. The recording is a `skip` control: like the optional voices of Chatterbox Dialog it is reached through the toggle's handler ([`AbcCoverInput`](src/components/controls/AbcCoverInput.tsx)), never written to a node of its own, and the upload is not even mounted while the switch is off.
+
+The same node writes the song's plan (`plan_mode: "generate"`, no control for it yet) and, on the `generate_abc` switch, a score of its own — but only when the `abc` input is empty, which a cover has already filled, so there the switch changes nothing.
+
 ---
 
 ## Key Patterns

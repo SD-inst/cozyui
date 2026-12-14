@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { useWatch } from 'react-hook-form';
 import { ChatComponent } from '../../chat/ChatComponent';
+import { AbcCoverInput } from '../../controls/AbcCoverInput';
 import { AdvancedSettings } from '../../controls/AdvancedSettings';
 import { AudioResult } from '../../controls/AudioResult';
 import { GenerateButton } from '../../controls/GenerateButton';
@@ -12,6 +13,7 @@ import { SchedulerSelectInput } from '../../controls/SchedulerSelectInput';
 import { SeedInput } from '../../controls/SeedInput';
 import { SliderInput } from '../../controls/SliderInput';
 import { TextInput } from '../../controls/TextInput';
+import { ToggleInput } from '../../controls/ToggleInput';
 import { WFTab } from '../../WFTab';
 import { useStructuredPromptReceiver } from '../../../hooks/useStructuredPromptReceiver';
 import { useTranslate } from '../../../i18n/I18nContext';
@@ -158,6 +160,11 @@ const Content = () => {
                     sx={{ mb: 2 }}
                     defaultValue={defaultLyrics}
                 />
+                <AbcCoverInput
+                    toggleName='cover'
+                    audioName='cover_audio'
+                    sx={{ mb: 2 }}
+                />
                 <ChatComponent
                     modes={modes}
                     defaultMode='generation'
@@ -214,18 +221,16 @@ const Content = () => {
                         step={0.005}
                     />
                     <SliderInput
-                        name='loop_depth_abc'
+                        name='loop_depth'
                         defaultValue={2}
                         min={1}
                         max={20}
                         tooltip='loop_depth'
                     />
-                    <SliderInput
-                        name='loop_depth_music'
-                        defaultValue={2}
-                        min={1}
-                        max={20}
-                        tooltip='loop_depth'
+                    <ToggleInput
+                        name='generate_abc'
+                        defaultValue={true}
+                        tooltip='generate_abc'
                     />
                 </AdvancedSettings>
                 <SeedInput name='seed' defaultValue={42} />

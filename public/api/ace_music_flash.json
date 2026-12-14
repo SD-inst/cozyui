@@ -44,47 +44,6 @@
       "title": "Seed"
     }
   },
-  "6": {
-    "inputs": {
-      "caption": [
-        "2",
-        0
-      ],
-      "lyrics": [
-        "3",
-        0
-      ],
-      "duration": [
-        "4",
-        0
-      ],
-      "seed": [
-        "5",
-        0
-      ],
-      "max_abc_tokens": 8192,
-      "plan_mode": "generate",
-      "plan_mode.plan_temperature": 1,
-      "plan_mode.plan_top_k": 30,
-      "plan_mode.plan_top_p": 0.9,
-      "plan_mode.plan_repetition_penalty": 1,
-      "plan_mode.plan_penalty_window": 0,
-      "abc_temperature": 0.7,
-      "abc_top_k": 30,
-      "abc_top_p": 0.9,
-      "abc_repetition_penalty": 1.005,
-      "abc_penalty_window": 100,
-      "loop_depth": 2,
-      "clip": [
-        "1",
-        1
-      ]
-    },
-    "class_type": "AceMusicFlashGenerateABC",
-    "_meta": {
-      "title": "ACE Music Flash Generate ABC"
-    }
-  },
   "7": {
     "inputs": {
       "caption": [
@@ -104,15 +63,13 @@
         0
       ],
       "use_abc": false,
-      "plan_mode": "use supplied plan",
-      "plan_mode.plan": [
-        "6",
-        1
-      ],
-      "abc": [
-        "6",
-        0
-      ],
+      "plan_mode": "generate",
+      "plan_mode.plan_temperature": 1,
+      "plan_mode.plan_top_k": 30,
+      "plan_mode.plan_top_p": 0.9,
+      "plan_mode.plan_repetition_penalty": 1,
+      "plan_mode.plan_penalty_window": 0,
+      "abc": "",
       "music_temperature": 1,
       "music_top_k": 100,
       "music_top_p": 0.95,
