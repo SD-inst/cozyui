@@ -59,6 +59,7 @@ const Field = ({
                 value={value}
                 onChange={(e) => setValue(e.target.value)}
                 onKeyDown={tags.onKeyDown}
+                onBlur={tags.onBlur}
             />
             <span data-testid='open'>
                 {String(tags.suggestion.open)}
@@ -86,6 +87,9 @@ const typeIn = (input: HTMLInputElement, text: string, caret = text.length) => {
     input.focus();
     write.call(input, text);
     input.setSelectionRange(caret, caret);
+    // A browser fires `input` first and the completion reads the text from it;
+    // `change` is what React's own onChange is driven by.
+    fireEvent.input(input);
     fireEvent.change(input);
 };
 
@@ -164,6 +168,83 @@ describe('useTagCompletion', () => {
         await waitFor(() => expect(isOpen()).toBe(false));
         typeIn(input, '/sss');
         press(input, 's', 'KeyS');
+        await waitFor(() => expect(offered()).toBe('single static shot'));
+    });
+
+    it('offers the shortcut again after the whole fragment is erased', async () => {
+        render(<Field separator='' commit={vi.fn()} />);
+        const input = screen.getByRole('textbox') as HTMLInputElement;
+        typeIn(input, '/s');
+        press(input, 's', 'KeyS');
+        await waitFor(() => expect(isOpen()).toBe(true));
+
+        // Backspace over the whole fragment, one character at a time, then
+        // type it back.
+        typeIn(input, '/');
+        press(input, 'Backspace');
+        await waitFor(() => expect(isOpen()).toBe(false));
+        typeIn(input, '');
+        press(input, 'Backspace');
+        typeIn(input, '/');
+        press(input, '/');
+        typeIn(input, '/s');
+        press(input, 's', 'KeyS');
+        // `/s` is a prefix of both aliases, so both tags are offered.
+        await waitFor(() =>
+            expect(offered()).toBe('single static shot|slow_motion'),
+        );
+    });
+
+    it('offers the shortcut when the erase is faster than the lookups', async () => {
+        render(<Field separator='' commit={vi.fn()} />);
+        const input = screen.getByRole('textbox') as HTMLInputElement;
+        typeIn(input, '/s');
+        press(input, 's', 'KeyS');
+        await waitFor(() => expect(isOpen()).toBe(true));
+
+        // Two keystrokes land before the first deferred lookup has run, so
+        // every one of them reads the field as it is at the end of the erase.
+        typeIn(input, '');
+        press(input, 'Backspace');
+        press(input, 'Backspace');
+        await act(async () => {
+            await new Promise((r) => setTimeout(r, 50));
+        });
+        typeIn(input, '/s');
+        press(input, 's', 'KeyS');
+        await waitFor(() =>
+            expect(offered()).toBe('single static shot|slow_motion'),
+        );
+    });
+
+    it('offers the shortcut again after the field was left and typed in', async () => {
+        render(<Field separator='' commit={vi.fn()} />);
+        const input = screen.getByRole('textbox') as HTMLInputElement;
+        typeIn(input, '/s');
+        press(input, 's', 'KeyS');
+        await waitFor(() => expect(isOpen()).toBe(true));
+
+        // The user clicks away: the menu closes, the fragment stays in the
+        // field. Coming back and typing the shortcut again must offer it —
+        // the field never changed, so nothing may depend on a change.
+        fireEvent.blur(input);
+        await waitFor(() => expect(isOpen()).toBe(false));
+        typeIn(input, '/');
+        press(input, 'Backspace');
+        typeIn(input, '/s');
+        press(input, 's', 'KeyS');
+        await waitFor(() =>
+            expect(offered()).toBe('single static shot|slow_motion'),
+        );
+    });
+
+    it('offers the tag for a shortcut that arrives without a keystroke', async () => {
+        render(<Field separator='' commit={vi.fn()} />);
+        const input = screen.getByRole('textbox') as HTMLInputElement;
+        // A paste, an IME commit or an undo change the text without the keys the
+        // completion used to wait for — the field says what it holds now, and
+        // that is enough to ask for the menu.
+        typeIn(input, '/sss');
         await waitFor(() => expect(offered()).toBe('single static shot'));
     });
 

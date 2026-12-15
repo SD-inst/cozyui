@@ -63,6 +63,19 @@ const Harness = ({ currentTab = '' }: { currentTab?: string }) => {
 
 // MUI mounts the accordion body only once it is open, so the field only exists
 // after the header is clicked.
+// A browser fires `input` before `change`, and the completion takes the
+// fragment from the input event — a test that only fires `change` never really
+// types anything.
+const typeInto = (area: HTMLTextAreaElement, text: string) => {
+    const write = Object.getOwnPropertyDescriptor(
+        HTMLTextAreaElement.prototype,
+        'value',
+    )?.set as (this: HTMLTextAreaElement, value: string) => void;
+    write.call(area, text);
+    fireEvent.input(area);
+    fireEvent.change(area, { target: { value: text } });
+};
+
 const openChat = (currentTab?: string): HTMLTextAreaElement => {
     render(<Harness currentTab={currentTab} />);
     fireEvent.click(screen.getByText('Chat'));
@@ -155,15 +168,12 @@ describe('ChatComponent custom tags', () => {
         });
         const area = openChat('SD');
         // The shortcut is typed with the slash that opens the menu.
-        fireEvent.change(area, { target: { value: '/sss' } });
         // The list of tabs this chat expands shortcuts in comes out of
-        // IndexedDB a tick after mount, and a keystroke before that is a no-op,
-        // so it is repeated until the popup answers.
+        // IndexedDB a tick after mount, and until it arrives the field does not
+        // complete at all, so the wait covers that too.
         await waitFor(() => {
-            fireEvent.keyDown(area, { key: 's', code: 'KeyS' });
-            expect(
-                screen.queryByText(/single static shot/),
-            ).toBeInTheDocument();
+            typeInto(area, '/sss');
+            expect(screen.queryByText(/single static shot/)).toBeInTheDocument();
         });
         // The tag is offered with the alias in front of it.
         expect(screen.getByText(/single static shot/)).toHaveTextContent(
@@ -185,8 +195,7 @@ describe('ChatComponent custom tags', () => {
             value: JSON.stringify([]),
         });
         const area = openChat('SD');
-        fireEvent.change(area, { target: { value: '/sss' } });
-        fireEvent.keyDown(area, { key: 's', code: 'KeyS' });
+        typeInto(area, '/sss');
         // Past the deferred lookup, nothing has been offered to expand. The
         // lookup is a timeout, so it is flushed inside `act`.
         await act(async () => {

@@ -56,7 +56,7 @@ const asSuggestion = (tag: CustomTag): Tags => ({
 });
 
 /**
- * The tag popup of one input field: what to offer, which of the offers is
+ * The tag menu of one input field: what to offer, which of the offers is
  * highlighted, and how to move through them.
  * @param customOnly offer only the user's own tags. The chat is written in
  * ordinary sentences, where the whole danbooru list is noise; the prompt field
@@ -65,33 +65,33 @@ const asSuggestion = (tag: CustomTag): Tags => ({
 export const useTagsController = ({
     customOnly = false,
 }: { customOnly?: boolean } = {}) => {
-    const [open, setOpen] = useState(false);
+    // The fragment being completed, the answer that belongs to it, and the
+    // fragment the user dismissed the menu on. Whether the menu is open is
+    // derived from these three rather than kept as a fourth thing that can fall
+    // out of step with them: a keystroke that leaves the fragment as it was
+    // cannot be asked to open anything, and that is how a menu closed once
+    // stays closed over a fragment typed again.
+    const [tag, setTagState] = useState('');
+    const [answer, setAnswer] = useState<{
+        fragment: string;
+        tags: Tags[];
+    }>({ fragment: '', tags: [] });
+    const [dismissed, setDismissed] = useState('');
     const [pos, setPos] = useState(0);
-    const [tag, setTag] = useState<string>('');
-    const [tags, setTags] = useState<Tags[]>([]);
     const tagRC = useRef<string>('');
     const tag_number = useNumberSetting(settings.tag_number, 10);
     useLiveQuery(async () => {
-        // What this lookup answers to, recorded before anything is awaited: a
-        // popup closed in the meantime lowers `tag` to '' and this is what makes
-        // the answer of a lookup still in flight get dropped rather than
-        // reopening the popup the user just dismissed.
+        // What this lookup answers to, recorded before anything is awaited: the
+        // answer of a lookup still in flight is dropped once a newer fragment
+        // has taken the menu over.
         tagRC.current = tag;
-        if (!tag) {
-            return;
-        }
-        // An explicit slash is what asks for the menu: an ordinary word that
-        // happens to be a prefix of a tag must not open a popup over it.
-        if (!tag.startsWith('/')) {
-            setOpen(false);
-            setPos(0);
-            return;
-        }
         const words = wordsOf(tag);
-        if (!words.length) {
-            // only separators, nothing to suggest
-            setOpen(false);
-            setPos(0);
+        // An explicit slash is what asks for the menu: an ordinary word that
+        // happens to be a prefix of a tag must not open a menu over it.
+        if (!tag.startsWith('/') || !words.length) {
+            // Nothing to offer — and the answer now names this fragment, so a
+            // list left over from another one cannot be shown in its place.
+            setAnswer({ fragment: tag, tags: [] });
             return;
         }
         const own = (await searchTags(db.customTags, words))
@@ -107,17 +107,14 @@ export const useTagsController = ({
         // The user's own tags come first; the danbooru list follows, most
         // used first.
         const found = [...own, ...booru.reverse()].slice(0, tag_number);
-        setTags(found);
-        // The popup is these results, so it is open while they have something
-        // to show — not from the keystroke that asked for them. The list the
-        // previous lookup left behind answers to another fragment; opening the
-        // popup on the keystroke shows it for a frame, which is a flash of a
-        // tag that was never typed.
-        setOpen(found.length > 0);
+        setAnswer({ fragment: tag, tags: found });
         // The list is a different list now: what was highlighted may not be in
         // it any more.
         setPos(0);
     }, [customOnly, tag, tag_number]);
+    // A list belongs only to the fragment it was looked up for.
+    const tags = answer.fragment === tag ? answer.tags : [];
+    const open = tag.startsWith('/') && !!tags.length && dismissed !== tag;
     const move = (inc: number) => {
         if (!tags.length) {
             return;
@@ -126,22 +123,15 @@ export const useTagsController = ({
     };
     return {
         open,
-        setOpen: (o: boolean) => {
-            setOpen(o);
-            if (!o) {
-                setPos(0);
-                // The fragment goes back to nothing too, so that typing the
-                // very same thing again is a new lookup: the popup opens on
-                // what a lookup found, and a fragment that never changed asks
-                // for no lookup at all.
-                setTag('');
-            }
-        },
+        /** What is being completed right now. */
+        setTag: (fragment: string) => setTagState(fragment),
+        /** Hide the menu over this fragment; editing the text brings it back. */
+        close: () => setDismissed(tag),
+        /** The text changed — a menu dismissed over the previous one is over. */
+        rearm: () => setDismissed(''),
         pos,
-        setPos,
         move,
         tags,
-        setTag,
         currentTag: tags[pos],
     };
 };

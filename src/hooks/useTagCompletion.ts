@@ -1,17 +1,7 @@
 import { Tags } from '../components/history/db';
 import { useTagsController } from './useTagsController';
-
-// Keys that move the popup around instead of typing into the field, so they are
-// answered against the value as it stands — for every other key the popup has
-// to wait for the browser to apply the keystroke first.
-const CONTROL_KEYS = [
-    'ArrowUp',
-    'ArrowDown',
-    'PageUp',
-    'PageDown',
-    'Enter',
-    'Tab',
-];
+import { useEventCallback } from '@mui/material';
+import { useEffect } from 'react';
 
 const PAGE_SIZE = 10;
 
@@ -62,6 +52,32 @@ export const useTagCompletion = <T extends tokenTargetType>({
         }
         return currentToken(el.value.slice(0, pos));
     };
+    // The fragment is taken when the text has actually changed, not when a key
+    // was pressed. `input` is the browser saying so — for a keystroke, a paste,
+    // an IME commit and an undo alike — and it arrives with the text as it
+    // stands, whereas a key handler has to wait for the browser to apply the
+    // key and can only guess when; guessing is what put the menu a keystroke
+    // behind the field and made it depend on how fast the user types.
+    // The listener sits on the document because the field can mount long after
+    // this hook did — the chat's input is inside a collapsed accordion — and a
+    // ref gives no notice when it is finally filled.
+    const sync = useEventCallback(() => {
+        const matches = token();
+        tagsctl.rearm();
+        tagsctl.setTag(matches?.[1]?.toLowerCase() ?? '');
+    });
+    useEffect(() => {
+        if (!enabled) {
+            return;
+        }
+        const onChange = (e: Event) => {
+            if (e.target === inputRef.current) {
+                sync();
+            }
+        };
+        document.addEventListener('input', onChange, true);
+        return () => document.removeEventListener('input', onChange, true);
+    }, [enabled, inputRef, sync]);
     const select = (name: string) => {
         const el = inputRef.current;
         if (!el || !el.selectionStart) {
@@ -82,19 +98,17 @@ export const useTagCompletion = <T extends tokenTargetType>({
         const caret = start + text.length + separator.length;
         // Only after the field has taken the new value.
         setTimeout(() => el.setSelectionRange(caret, caret));
-        tagsctl.setOpen(false);
+        // The fragment the menu was offering is part of the text now.
+        tagsctl.setTag('');
     };
-    /** @returns whether the keystroke was spent on the popup */
-    const handle = (e: React.KeyboardEvent): boolean => {
-        const matches = token();
-        if (!matches || matches.length < 2 || !matches[1]) {
-            tagsctl.setOpen(false);
-            return false;
-        }
-        // Only the lookup decides whether there is a popup: the list still in
-        // the controller answers to whatever was typed before this key.
-        tagsctl.setTag(matches[1].toLowerCase());
-        if (!tagsctl.open) {
+    /**
+     * The keystrokes the popup spends: moving the highlight, accepting it,
+     * dismissing it. Nothing here changes the text, so the fragment the menu
+     * belongs to is already the one the field holds.
+     * @returns whether the keystroke was spent on the popup
+     */
+    const onKeyDown = (e: React.KeyboardEvent): boolean => {
+        if (!enabled || !tagsctl.open) {
             return false;
         }
         let inc = undefined;
@@ -119,7 +133,7 @@ export const useTagCompletion = <T extends tokenTargetType>({
             return true;
         }
         if (e.key === 'Escape') {
-            tagsctl.setOpen(false);
+            tagsctl.close();
             return false;
         }
         const picked = tagsctl.currentTag;
@@ -129,27 +143,15 @@ export const useTagCompletion = <T extends tokenTargetType>({
             !e.ctrlKey &&
             picked
         ) {
-            setTimeout(() => select(picked.name));
             e.preventDefault();
+            select(picked.name);
             return true;
         }
         return false;
     };
-    /** @returns whether the keystroke was spent on the popup */
-    const onKeyDown = (e: React.KeyboardEvent): boolean => {
-        if (!enabled) {
-            return false;
-        }
-        if (CONTROL_KEYS.includes(e.key)) {
-            return handle(e);
-        }
-        // to use updated input field value
-        setTimeout(() => handle(e));
-        return false;
-    };
     return {
         onKeyDown,
-        onBlur: () => tagsctl.setOpen(false),
+        onBlur: () => tagsctl.close(),
         suggestion: {
             open: tagsctl.open,
             tags: tagsctl.tags,
