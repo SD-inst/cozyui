@@ -655,7 +655,7 @@ const translation = {
     },
     customTags: {
         title: 'Custom tags',
-        hint: 'Your own additions to the tag list: a phrase to insert, and the shortcuts that lead to it. Type a shortcut in the prompt or in the chat and pick the tag to expand it — "sss" becomes "single static shot".',
+        hint: 'Your own additions to the tag list: a phrase to insert, and the shortcuts that lead to it. Type a shortcut behind a slash in the prompt or in the chat and pick the tag to expand it — "/sss" becomes "single static shot".',
         empty: 'No custom tags yet',
         name: 'Tag',
         name_placeholder: 'single static shot',

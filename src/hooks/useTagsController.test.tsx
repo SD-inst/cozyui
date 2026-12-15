@@ -47,23 +47,31 @@ describe('useTagsController', () => {
     });
 
     it('finds a custom tag by its alias', async () => {
-        expect(await suggestions('sss')).toContain('single static shot');
+        expect(await suggestions('/sss')).toContain('single static shot');
     });
 
     it('offers the custom tag before the danbooru list', async () => {
-        expect((await suggestions('sss'))[0]).toBe('single static shot');
+        expect((await suggestions('/sss'))[0]).toBe('single static shot');
     });
 
-    it('does not care whether the shortcut was typed with a slash', async () => {
-        expect(await suggestions('/sss')).toEqual(await suggestions('sss'));
+    it('asks for an explicit slash before offering anything', async () => {
+        // The same letters without the slash are an ordinary word the tag
+        // happens to be a prefix of, and a menu over them is noise.
+        const { result } = renderHook(() => useTagsController());
+        act(() => result.current.setTag('sss'));
+        await act(async () => {
+            await new Promise((r) => setTimeout(r, 50));
+        });
+        expect(result.current.open).toBe(false);
+        expect(result.current.tags).toEqual([]);
     });
 
     it('needs every typed word to be part of the tag', async () => {
-        expect(await suggestions('blue horizon')).toEqual(['blue horizon']);
+        expect(await suggestions('/blue horizon')).toEqual(['blue horizon']);
     });
 
     it('offers only the custom tags when asked to', async () => {
-        expect(await suggestions('sss', { customOnly: true })).toEqual([
+        expect(await suggestions('/sss', { customOnly: true })).toEqual([
             'single static shot',
         ]);
         const { result } = renderHook(() =>
@@ -71,10 +79,10 @@ describe('useTagsController', () => {
         );
         // Wait for a query that does answer, so the empty answer below is the
         // database having looked and found nothing — not the initial state.
-        act(() => result.current.setTag('bh'));
+        act(() => result.current.setTag('/bh'));
         await waitFor(() => expect(result.current.tags.length).toBe(1));
         // `blue_eyes` is in the danbooru list, and that list stays out here.
-        act(() => result.current.setTag('blue_eyes'));
+        act(() => result.current.setTag('/blue_eyes'));
         await waitFor(() => expect(result.current.tags).toEqual([]));
     });
 
@@ -82,7 +90,7 @@ describe('useTagsController', () => {
         const { result } = renderHook(() =>
             useTagsController({ customOnly: true }),
         );
-        act(() => result.current.setTag('bh'));
+        act(() => result.current.setTag('/bh'));
         await waitFor(() => expect(result.current.tags.length).toBe(1));
         expect(result.current.tags[0].custom).toBe(true);
         expect(result.current.tags[0].alias).toEqual(['bh']);

@@ -7,9 +7,9 @@ import { useNumberSetting } from './useSetting';
 
 // What was typed is taken word by word: every word must be the prefix of some
 // word of the tag, which is what makes `blue eyes` find `blue_eyes` and
-// `single` find the tag `single static shot`. A leading slash marks a shortcut
-// (`/sss`) rather than being part of its spelling, so it is dropped here and
-// indexed both ways by `buildTagIndex`.
+// `single` find the tag `single static shot`. The slash that opens a shortcut
+// (`/sss`) is the trigger and not part of its spelling, so it is dropped here
+// before the lookup.
 const wordsOf = (tag: string) =>
     tag
         .replace(/^\/+/, '')
@@ -78,6 +78,13 @@ export const useTagsController = ({
         // reopening the popup the user just dismissed.
         tagRC.current = tag;
         if (!tag) {
+            return;
+        }
+        // An explicit slash is what asks for the menu: an ordinary word that
+        // happens to be a prefix of a tag must not open a popup over it.
+        if (!tag.startsWith('/')) {
+            setOpen(false);
+            setPos(0);
             return;
         }
         const words = wordsOf(tag);

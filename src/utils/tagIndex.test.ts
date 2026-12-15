@@ -31,13 +31,13 @@ describe('buildTagIndex', () => {
         expect(buildTagIndex('SSS', [])).toEqual(['sss']);
     });
 
-    it('indexes a slash shortcut with and without the slash', () => {
+    it('indexes a slash shortcut without the slash', () => {
         // `/fsn` is how the danbooru list spells some of its shortcuts; the
-        // completion strips the slash from what was typed, so both work.
+        // completion requires the slash and drops it before the lookup, so the
+        // bare word is all the index needs.
         expect(buildTagIndex('fate/stay_night', ['/fsn'])).toEqual([
             'fate/stay',
             'night',
-            '/fsn',
             'fsn',
         ]);
     });

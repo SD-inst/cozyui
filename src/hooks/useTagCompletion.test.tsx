@@ -107,7 +107,7 @@ describe('useTagCompletion', () => {
     it('offers the tag behind the shortcut being typed', async () => {
         render(<Field separator='' commit={vi.fn()} />);
         const input = screen.getByRole('textbox') as HTMLInputElement;
-        typeIn(input, 'sss');
+        typeIn(input, '/sss');
         press(input, 's', 'KeyS');
         await waitFor(() =>
             expect(offered()).toBe('single static shot'),
@@ -117,7 +117,7 @@ describe('useTagCompletion', () => {
     it('does not show the previous list while a new letter is looked up', async () => {
         render(<Field separator='' commit={vi.fn()} />);
         const input = screen.getByRole('textbox') as HTMLInputElement;
-        typeIn(input, 'sss');
+        typeIn(input, '/sss');
         press(input, 's', 'KeyS');
         await waitFor(() => expect(offered()).toBe('single static shot'));
         popupRenders = 0;
@@ -130,6 +130,8 @@ describe('useTagCompletion', () => {
         press(input, 'Backspace');
         await waitFor(() => expect(isOpen()).toBe(false));
         popupRenders = 0;
+        // A letter with no slash in front of it: the fragment no longer asks
+        // for the menu, and the list of the previous lookup stays hidden.
         typeIn(input, 'a');
         press(input, 'a', 'KeyA');
         await act(async () => {
@@ -143,7 +145,7 @@ describe('useTagCompletion', () => {
     it('offers the tag again once the same fragment is typed again', async () => {
         render(<Field separator='' commit={vi.fn()} />);
         const input = screen.getByRole('textbox') as HTMLInputElement;
-        typeIn(input, 'sss');
+        typeIn(input, '/sss');
         press(input, 's', 'KeyS');
         await waitFor(() => expect(offered()).toBe('single static shot'));
 
@@ -153,23 +155,40 @@ describe('useTagCompletion', () => {
         typeIn(input, '');
         press(input, 'Backspace');
         await waitFor(() => expect(isOpen()).toBe(false));
-        typeIn(input, 'sss');
+        typeIn(input, '/sss');
         press(input, 's', 'KeyS');
         await waitFor(() => expect(offered()).toBe('single static shot'));
 
         // Same after dismissing the popup with Escape rather than erasing.
         press(input, 'Escape');
         await waitFor(() => expect(isOpen()).toBe(false));
-        typeIn(input, 'sss');
+        typeIn(input, '/sss');
         press(input, 's', 'KeyS');
         await waitFor(() => expect(offered()).toBe('single static shot'));
+    });
+
+    it('opens nothing for an ordinary word', async () => {
+        render(<Field separator='' commit={vi.fn()} />);
+        const input = screen.getByRole('textbox') as HTMLInputElement;
+        // Words of the tag's own name, and its alias, typed as plain words:
+        // the menu is a shortcut menu, and only a slash opens it.
+        for (const word of ['single', 'shot', 'sss', 'sm']) {
+            const key = word[word.length - 1];
+            typeIn(input, word);
+            press(input, key, 'Key' + key.toUpperCase());
+            await act(async () => {
+                await new Promise((r) => setTimeout(r, 50));
+            });
+            expect(isOpen()).toBe(false);
+            expect(offered()).toBe('');
+        }
     });
 
     it('replaces the shortcut with the phrase, in a field that takes no separator', async () => {
         const commit = vi.fn();
         render(<Field separator='' commit={commit} />);
         const input = screen.getByRole('textbox') as HTMLInputElement;
-        typeIn(input, 'sss');
+        typeIn(input, '/sss');
         press(input, 's', 'KeyS');
         await waitFor(() => expect(offered()).toBe('single static shot'));
         press(input, 'Enter');
@@ -182,7 +201,7 @@ describe('useTagCompletion', () => {
         const commit = vi.fn();
         render(<Field separator=', ' commit={commit} />);
         const input = screen.getByRole('textbox') as HTMLInputElement;
-        typeIn(input, 'aaa sss bbb', 7);
+        typeIn(input, 'aaa /sss bbb', 8);
         press(input, 's', 'KeyS');
         await waitFor(() => expect(offered()).toBe('single static shot'));
         press(input, 'Enter');
@@ -195,7 +214,7 @@ describe('useTagCompletion', () => {
         const commit = vi.fn();
         render(<Field separator='' commit={commit} />);
         const input = screen.getByRole('textbox') as HTMLInputElement;
-        typeIn(input, 'sm');
+        typeIn(input, '/sm');
         press(input, 'm', 'KeyM');
         await waitFor(() => expect(offered()).toBe('slow_motion'));
         press(input, 'Enter');
@@ -205,7 +224,7 @@ describe('useTagCompletion', () => {
     it('offers nothing when the field does not complete tags', async () => {
         render(<Field separator='' commit={vi.fn()} enabled={false} />);
         const input = screen.getByRole('textbox') as HTMLInputElement;
-        typeIn(input, 'sss');
+        typeIn(input, '/sss');
         press(input, 's', 'KeyS');
         // The lookup is deferred by a timeout; past it the field is still
         // plain. `act` because a deferred keystroke lands outside the event.
@@ -219,7 +238,7 @@ describe('useTagCompletion', () => {
     it('closes the popup on Escape', async () => {
         render(<Field separator='' commit={vi.fn()} />);
         const input = screen.getByRole('textbox') as HTMLInputElement;
-        typeIn(input, 'sss');
+        typeIn(input, '/sss');
         press(input, 's', 'KeyS');
         await waitFor(() => expect(isOpen()).toBe(true));
         press(input, 'Escape');

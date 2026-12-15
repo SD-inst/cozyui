@@ -154,7 +154,8 @@ describe('ChatComponent custom tags', () => {
             value: JSON.stringify(['SD']),
         });
         const area = openChat('SD');
-        fireEvent.change(area, { target: { value: 'sss' } });
+        // The shortcut is typed with the slash that opens the menu.
+        fireEvent.change(area, { target: { value: '/sss' } });
         // The list of tabs this chat expands shortcuts in comes out of
         // IndexedDB a tick after mount, and a keystroke before that is a no-op,
         // so it is repeated until the popup answers.
@@ -184,7 +185,7 @@ describe('ChatComponent custom tags', () => {
             value: JSON.stringify([]),
         });
         const area = openChat('SD');
-        fireEvent.change(area, { target: { value: 'sss' } });
+        fireEvent.change(area, { target: { value: '/sss' } });
         fireEvent.keyDown(area, { key: 's', code: 'KeyS' });
         // Past the deferred lookup, nothing has been offered to expand. The
         // lookup is a timeout, so it is flushed inside `act`.
