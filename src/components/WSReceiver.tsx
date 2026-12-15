@@ -20,6 +20,10 @@ import {
 import { addResult, clearPrompt, pruneResults } from '../redux/tab';
 import { useRef } from 'react';
 import { invalidateOutputUrls } from '../api/utils';
+import {
+    PREVIEW_HEADER_BYTES,
+    previewFrameIndex,
+} from '../utils/previewFrame';
 import { settings } from '../hooks/settings';
 import { useBooleanSetting } from '../hooks/useSetting';
 
@@ -65,17 +69,21 @@ export const WSReceiver = () => {
     };
     const handleMessage = useEventCallback((ev: MessageEvent) => {
         if (ev.data instanceof ArrayBuffer) {
-            const dv = new DataView(ev.data.slice(0, 16));
-            const f1 = dv.getUint32(0);
-            const f2 = dv.getUint32(4);
-            const f3 = dv.getUint32(8);
-            if (f1 !== 1 || f2 !== 1 || f3 !== 1) {
+            // Not every binary message is a preview frame, and the ones that
+            // are not can be shorter than a header — see previewFrameIndex.
+            const idx = previewFrameIndex(ev.data);
+            if (idx === null) {
                 return;
             }
-            const idx = dv.getUint32(12);
+            // A picture this browser cannot decode costs the live preview and
+            // nothing else. Left unhandled it would be an unhandled rejection,
+            // which is a crash report of its own.
             window
-                .createImageBitmap(new Blob([ev.data.slice(32)]))
-                .then((image) => dispatch(setFrame({ idx, image })));
+                .createImageBitmap(
+                    new Blob([ev.data.slice(PREVIEW_HEADER_BYTES)]),
+                )
+                .then((image) => dispatch(setFrame({ idx, image })))
+                .catch(() => undefined);
 
             return;
         }

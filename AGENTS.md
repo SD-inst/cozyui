@@ -335,7 +335,25 @@ tr('some.key', { param: value });  // With interpolation
 | `progress` | Generation progress — update progress bar |
 | `status` | Queue status — update queue info |
 | `new_queue` | Queue changed |
-| Binary frames | Decode and dispatch as preview frames |
+| Binary frames | Only a preview frame is decoded and dispatched; any other binary message is dropped — see below |
+
+### Binary frames carry several senders' layouts — IMPORTANT
+
+Every binary message on `/ws` begins with ComfyUI's 4-byte event id
+(`protocol.BinaryEventTypes`: 1 preview image, 3 progress text, …) and what
+follows is laid out by whoever sent it. The one layout this app draws is
+VideoHelperSuite's latent preview: `1`, `1`, the frame index, the node id padded
+to 16 bytes, then the JPEG — 32 header bytes. [`previewFrameIndex`](src/utils/previewFrame.ts)
+reads the index out of that, and returns `null` for anything else, so the length
+test runs before the reads: a `TextGenerate` node — the prompt upsampler of both
+P-H3 image tabs — streams the text decoded so far (`server.send_progress_text`:
+a node-id length, the node id, the chunk), and the first chunk of a caption is
+usually empty or one character, so that message is ten bytes. Reading a fixed
+header off it read past the end of the buffer, the `RangeError` escaped
+`onmessage`, and the page came down mid-generation.
+
+`createImageBitmap` has a `catch` for the same reason: a frame this browser
+cannot decode costs the live preview, not the run.
 
 ### Dispatched Redux Actions
 

@@ -42,6 +42,19 @@ const sendJson = (type: string, data: any) => {
     wsCallbacks.onMessage?.({ data: JSON.stringify({ type, data }) });
 };
 
+const u32 = (n: number): number[] => [
+    (n >>> 24) & 0xff,
+    (n >>> 16) & 0xff,
+    (n >>> 8) & 0xff,
+    n & 0xff,
+];
+
+/** A binary message on the ComfyUI socket: the 4-byte event id, then payload. */
+const sendBinary = (eventId: number, ...payload: number[]) => {
+    const bytes = new Uint8Array([...u32(eventId), ...payload]);
+    wsCallbacks.onMessage?.({ data: bytes.buffer });
+};
+
 const fireOpen = () => {
     wsCallbacks.onOpen?.({});
 };
@@ -239,5 +252,45 @@ describe('WSReceiver message dispatch', () => {
         const s = store.getState();
         expect(s.progress.status).toBe(statusEnum.FINISHED);
         expect(s.tab.result.T2V['16']).toEqual({ images: ['out.png'] });
+    });
+
+    it('drops a streamed text chunk instead of throwing out of the handler', async () => {
+        setup();
+        // What the P-H3 prompt upsampler puts on the socket every 100 ms while
+        // it writes the caption: event 3, the node id length, the node id, and
+        // the text decoded so far. The first chunk is usually empty or a single
+        // character, which leaves the message at ten or eleven bytes. Read as a
+        // preview header, that is a DataView past the end of the buffer, and the
+        // page came down in the middle of the generation.
+        // Awaited: `act` does not re-throw what the handler throws, it rejects
+        // the thenable it returns, so an un-awaited call would not see it.
+        await act(async () => {
+            sendBinary(3, ...u32(2), 0x32, 0x35, 0x69);
+        });
+        expect(store.getState().preview.frames).toEqual([]);
+    });
+
+    it('decodes a preview frame and files it under the index it carries', async () => {
+        const image = { frame: true } as unknown as ImageBitmap;
+        const createImageBitmap = vi.fn(async () => image);
+        vi.stubGlobal('createImageBitmap', createImageBitmap);
+        setup();
+        // A VideoHelperSuite latent preview: event 1, then `1`, `1`, the frame
+        // index, the node id padded to 16 bytes, and the picture.
+        await act(async () => {
+            sendBinary(
+                1,
+                ...u32(1),
+                ...u32(1),
+                ...u32(3),
+                ...new Array(16).fill(0x31),
+                0xff,
+                0xd8,
+            );
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+        expect(createImageBitmap).toHaveBeenCalledOnce();
+        expect(store.getState().preview.frames[3]).toBe(image);
+        vi.unstubAllGlobals();
     });
 });
