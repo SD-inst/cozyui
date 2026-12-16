@@ -161,7 +161,7 @@ const Content = () => {
                         previews={false}
                         sx={{ mb: 2 }}
                     />
-                    <SamplerSelectInput name='sampler' defaultValue='er_sde' />
+                    <SamplerSelectInput name='sampler' defaultValue='dpm_2' />
                     <SchedulerSelectInput
                         name='scheduler'
                         defaultValue='beta57'
