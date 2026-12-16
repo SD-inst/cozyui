@@ -413,6 +413,47 @@ Located in [`src/components/controls/mask_editor/`](src/components/controls/mask
 
 ---
 
+## Media playback — one file at a time — IMPORTANT
+
+Media is rendered from a dozen places (the result panel of every tab, the
+history panel, the compare dialog, the arena, the previews of the uploaded
+files) and nothing else ties them together: a video left playing on another tab
+keeps going while the file that has just been generated starts, and where that
+other file is playing is not always on screen. So
+[`playbackGuard`](src/utils/playbackGuard.ts) makes every element that starts
+playing **claim the page**, and pauses everything else that is playing.
+
+- **Sound is not the point.** A muted video is paused like any other, and a
+  muted video that starts takes the page too: the rule is one file at a time,
+  not one sound at a time.
+- **It is a document-level listener, not a hook.** `play` does not bubble, so
+  it is caught in the capture phase on the `document` — every media element of
+  the page is seen, portals (the lightbox) included, and no component has to
+  opt in. Every path arrives there: the native controls, an `autoPlay`
+  attribute, and the `play()` a component calls itself. `main.tsx` installs it
+  once, before the first render.
+- **Two attributes say what the listener cannot know.** `data-playback-group`
+  puts elements in one claim, exempt from each other, while an outsider still
+  takes the whole claim down: the compare dialog's two candidates
+  (`data-playback-group='compare'`) and the arena's mirrored A/B pair
+  (`'arena'`, only while the sync wiring is on) play side by side.
+  `data-playback-ignore` keeps an element out entirely — the notification and
+  connection blips ([`NotificationSound`](src/components/controls/NotificationSound.tsx),
+  [`WSReceiver`](src/components/WSReceiver.tsx)) and the looping model preview
+  in [`ModelOption`](src/components/controls/ModelOption.tsx) are chrome, not
+  playback: they neither take the page from a file nor get frozen by one.
+- **A component that mirrors play/pause has to know whose pause it got.** The
+  guard marks what it paused (`isPausedByGuard`), cleared when that element
+  plays again. [`DiffViewer`](src/components/history/DiffViewer.tsx) and
+  [`ArenaDialog`](src/components/history/arena/ArenaDialog.tsx) both replay a
+  pause on the other candidate, and mirroring a pause the guard made would
+  restart that half and take the page back — so both skip those.
+- Tests: [`playbackGuard.test.ts`](src/utils/playbackGuard.test.ts) (jsdom has
+  no media engine, so the stubs there carry their own paused flag and fire the
+  events a real element would).
+
+---
+
 ## History Panel
 
 Located in [`src/components/history/`](src/components/history/).

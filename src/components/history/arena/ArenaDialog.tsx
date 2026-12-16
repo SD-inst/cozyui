@@ -14,6 +14,7 @@ import { useTranslate } from '../../../i18n/I18nContext';
 import { CompareContext } from '../../contexts/CompareContext';
 import { LoadParamsButton } from '../LoadParamsButton';
 import { useArena } from './ArenaContext';
+import { isPausedByGuard } from '../../../utils/playbackGuard';
 import { useParticipantDisplay } from './useParticipantDisplay';
 import { StickyZoom } from '../../controls/StickyZoom';
 import Lightbox from 'yet-another-react-lightbox';
@@ -137,6 +138,10 @@ const ParticipantAsset = ({
                     loop
                     playsInline
                     preload='auto'
+                    // The two candidates are one claim while they are mirrored:
+                    // each plays while the other does. Without the sync wiring
+                    // there is no pair, and each video stands on its own.
+                    data-playback-group={videoHandlers ? 'arena' : undefined}
                     onPlay={videoHandlers?.onPlay}
                     onPause={videoHandlers?.onPause}
                     onTimeUpdate={videoHandlers?.onTimeUpdate}
@@ -729,6 +734,13 @@ export const ArenaDialog = () => {
         },
         onPause: () => {
             clock.current.playing = false;
+            // A pause the playback guard made is not a pause the user asked for:
+            // mirroring it would start the other candidate again, and with it
+            // everything the guard has just taken down.
+            const self = videos[i].current;
+            if (!self || isPausedByGuard(self)) {
+                return;
+            }
             videos[1 - i].current?.pause();
         },
         onTimeUpdate: () => {

@@ -272,5 +272,7 @@ export const WSReceiver = () => {
         handleClose,
         !!apiUrl && tr_ready,
     );
-    return <audio ref={connection_audio} />;
+    // Like the notification blip: not media playback, so the playback guard
+    // leaves it out of the one-sound-at-a-time claim.
+    return <audio ref={connection_audio} data-playback-ignore />;
 };

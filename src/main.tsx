@@ -11,6 +11,7 @@ import { Provider } from 'react-redux';
 import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { runPendingDatabaseReset } from './utils/resetDatabase.ts';
+import { installPlaybackGuard } from './utils/playbackGuard.ts';
 import { createPolyglot } from './i18n/I18nContext';
 import './index.css';
 import { store } from './redux/store.ts';
@@ -25,6 +26,11 @@ const crashTranslate = (
     options?: Record<string, string | number>,
 ) => crashPolyglot.t(key, options);
 installCrashReporting(crashTranslate);
+
+// Before anything renders: the first generated file can start playing on its
+// own, and it should take the page with it rather than mix with whatever was
+// already playing.
+installPlaybackGuard();
 
 const queryClient = new QueryClient();
 

@@ -21,5 +21,7 @@ export const NotificationSound = () => {
         }
     }, [sound, status]);
 
-    return <audio ref={audio} />;
+    // A blip is not media playback: it must not take the page away from the
+    // file that is playing, and must not be stopped by one either.
+    return <audio ref={audio} data-playback-ignore />;
 };

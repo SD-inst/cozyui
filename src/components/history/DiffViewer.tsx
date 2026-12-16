@@ -28,6 +28,7 @@ import {
 import ReactDiffViewer from 'react-diff-viewer-continued';
 import { formatDuration } from '../../hooks/useTaskDuration';
 import { matchTimings, NodeTiming } from '../../utils/nodeTimings';
+import { isPausedByGuard } from '../../utils/playbackGuard';
 import { useIsPhone } from '../../hooks/useIsPhone';
 import { useTranslate } from '../../i18n/I18nContext';
 import { CompareContext } from '../contexts/CompareContext';
@@ -114,6 +115,9 @@ const VideoCompare = () => {
             controls
             loop
             playsInline
+            // The two candidates are one claim: each of them plays while the
+            // other does, and an outside player still stops both.
+            data-playback-group='compare'
             onCanPlay={() => {
                 setLoaded((l) => {
                     if (l[i]) {
@@ -124,7 +128,16 @@ const VideoCompare = () => {
                     return newval;
                 });
             }}
-            onPause={() => refs[1 - i].current?.pause()}
+            onPause={() => {
+                // A pause the playback guard made is not a pause the user asked
+                // for: mirroring it would start the other candidate again, and
+                // with it the sound the guard has just taken away.
+                const self = refs[i].current;
+                if (!self || isPausedByGuard(self)) {
+                    return;
+                }
+                refs[1 - i].current?.pause();
+            }}
             onPlay={() => refs[1 - i].current?.play()}
             onSeeking={() => {
                 if (seek_breaker.current[i]) {

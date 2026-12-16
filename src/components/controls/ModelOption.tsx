@@ -48,6 +48,11 @@ export const ModelOption = ({
                                     muted
                                     playsInline
                                     preload='none'
+                                    // Chrome, not playback: this loops on its own
+                                    // while the model list is open, so it neither
+                                    // takes the page from what is playing nor is
+                                    // frozen by it.
+                                    data-playback-ignore
                                     src={
                                         preview_root +
                                         '/' +
