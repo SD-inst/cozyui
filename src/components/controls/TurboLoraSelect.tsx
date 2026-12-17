@@ -8,16 +8,15 @@ import { SliderInput } from './SliderInput';
 const emptyFilter = '';
 
 const H3_DEFAULT_TURBO_LORA =
-    'h3/minimax_h3_fl2v_turbo_8step_v1.0_768p_comfyui_lightx2v_bf16.safetensors';
-const H3_TURBO_VENDORS = ['turbo', 'lightx2v', 'hyperflow', 'taomate'];
-const h3TurboFilter = (l: string) =>
-    l.includes('minimax_h3') && H3_TURBO_VENDORS.some((v) => l.includes(v));
+    'h3/turbo/minimax_h3_fl2v_turbo_8step_v1.0_768p_comfyui_lightx2v_bf16.safetensors';
+const H3_TURBO_PATH = 'h3/turbo/';
+const h3TurboFilter = (l: string) => l.startsWith(H3_TURBO_PATH);
 
 /**
  * Turbo LoRA picker (select + strength). `type` is the usual model-type
  * filter — the `config.loras[type].filter` path prefix used by
  * `ModelSelectAutocomplete`/`LoraInput` — and `filter` narrows the list
- * further (H3: acceleration vendors; Moss: the `8-steps` file-name prefix).
+ * further (H3: the `h3/turbo/` path; Moss: the `8-steps` file-name prefix).
  * With no props it lists the MiniMax H3 turbo LoRAs.
  */
 export const TurboLoraSelect = ({
