@@ -8,10 +8,16 @@ export type SelectControlProps<T> = {
     tooltip?: string;
 } & SelectProps<T>;
 
+/**
+ * `sx` styles the FormControl only — it is kept out of the `Select` spread
+ * below, which would otherwise replace the Select's own sx (flex, text
+ * wrapping) with the caller's.
+ */
 export const SelectControl = <T,>({
     label,
     tooltip,
     selectRef,
+    sx,
     ...props
 }: { selectRef?: Ref<any> } & SelectControlProps<T>) => {
     const tr = useTranslate();
@@ -24,7 +30,7 @@ export const SelectControl = <T,>({
                 display: 'flex',
                 flexDirection: 'row',
                 mb: 2,
-                ...props.sx,
+                ...sx,
             }}
         >
             <InputLabel size={props.size === 'small' ? 'small' : undefined}>
