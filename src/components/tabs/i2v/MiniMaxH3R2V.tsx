@@ -510,7 +510,7 @@ const Content = () => {
                     <MiniMaxH3AudioRefiner />
                     <ReferenceScaling name='ref_image_size' />
                     <VideoInterpolationSlider />
-                    <TurboLoraSelect />
+                    <TurboLoraSelect bypass />
                     {/* Last, and clear of the controls above: it is an action
                         over the whole tab, not one more parameter. */}
                     <MiniMaxH3LoopSetup />

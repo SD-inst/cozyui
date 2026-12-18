@@ -216,6 +216,7 @@ const translation = {
         pdd: 'PDD',
         turbo_lora: 'Турбо LoRA',
         turbo_lora_strength: 'Сила',
+        turbo_lora_bypass: 'Bypass',
         latent_upscale: 'Латентный апскейл',
         latent_upscale_megapixels: 'мегапиксели апскейла',
         latent_upscale_steps: 'шаги апскейла',
@@ -607,6 +608,8 @@ const translation = {
             'Разброс расписания шума. 2.25 для Ideogram 4.6, 1.75 для Ideogram 4.',
         schedule_alpha:
             'Насколько размер сдвигаёт центр расписания: mu + alpha * log(пикселей / 512²). 0.25 для Ideogram 4.6, 0.5 для Ideogram 4.',
+        turbo_lora_bypass:
+            'Экспериментально: загружает турбо-LoRA через bypass-ноду — веса остаются проходом в forward pass вместо вмерживания в основные веса, качество заметно лучше, но генерация медленнее. На модель может приходиться только одна такая нода, поэтому она несёт только турбо-LoRA; самостоятельно добавленные LoRA остаются вмерженными. Официальные H3-турбо-LoRA так не загружаются — для них переключатель отключён.',
     },
     presets: {
         title: 'Пресеты',

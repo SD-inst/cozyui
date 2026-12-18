@@ -169,7 +169,7 @@ const Content = () => {
                     <MiniMaxH3SpectrumControls />
                     <MiniMaxH3AudioRefiner />
                     <VideoInterpolationSlider />
-                    <TurboLoraSelect />
+                    <TurboLoraSelect bypass />
                 </AdvancedSettings>
                 <LoraInput name='lora' type='minimax_h3' sx={{ mt: 1 }} />
                 <SeedInput name='seed' defaultValue={1024} />

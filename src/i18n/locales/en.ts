@@ -217,6 +217,7 @@ const translation = {
         pdd: 'PDD',
         turbo_lora: 'Turbo LoRA',
         turbo_lora_strength: 'Strength',
+        turbo_lora_bypass: 'Bypass',
         latent_upscale: 'Latent Upscale',
         latent_upscale_megapixels: 'upscale megapixels',
         latent_upscale_steps: 'upscale steps',
@@ -608,6 +609,8 @@ const translation = {
             'Spread of the noise schedule. 2.25 for Ideogram 4.6, 1.75 for Ideogram 4.',
         schedule_alpha:
             'How much the size of the picture shifts the schedule center: mu + alpha * log(pixels / 512²). 0.25 for Ideogram 4.6, 0.5 for Ideogram 4.',
+        turbo_lora_bypass:
+            'Experimental: loads the turbo LoRA through a bypass node — the weights stay a forward-pass patch instead of being merged into the model, which reads better but runs slower. Only one bypass node fits a model, so it carries the turbo LoRA alone; the LoRAs you add yourself stay merged. The official H3 turbo LoRAs can\'t load this way — the switch is disabled for them.',
     },
     presets: {
         title: 'Presets',
