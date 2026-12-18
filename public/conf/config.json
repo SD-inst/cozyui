@@ -4428,6 +4428,14 @@
                     "video_vae_decode_node_id": "105:10",
                     "audio_vae_decode_node_id": "105:23"
                 },
+                "de_smear": {
+                    "id": "handle",
+                    "order": 160,
+                    "guider_node_id": "105:16",
+                    "sampler_node_id": "105:14",
+                    "video_vae_decode_node_id": "105:10",
+                    "vae_node_id": "105:11"
+                },
                 "video_image_override": {
                     "id": "handle"
                 },
@@ -4602,6 +4610,14 @@
                     "guider_node_id": "105:16",
                     "video_vae_decode_node_id": "105:10",
                     "audio_vae_decode_node_id": "105:23"
+                },
+                "de_smear": {
+                    "id": "handle",
+                    "order": 160,
+                    "guider_node_id": "105:16",
+                    "sampler_node_id": "105:14",
+                    "video_vae_decode_node_id": "105:10",
+                    "vae_node_id": "105:11"
                 },
                 "video_image_override": {
                     "id": "handle"
@@ -4796,6 +4812,14 @@
                     "guider_node_id": "105:16",
                     "video_vae_decode_node_id": "105:10",
                     "audio_vae_decode_node_id": "105:23"
+                },
+                "de_smear": {
+                    "id": "handle",
+                    "order": 160,
+                    "guider_node_id": "105:16",
+                    "sampler_node_id": "105:14",
+                    "video_vae_decode_node_id": "105:10",
+                    "vae_node_id": "105:11"
                 },
                 "video_image_override": {
                     "id": "handle"

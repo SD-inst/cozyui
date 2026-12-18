@@ -15,6 +15,7 @@ import { MiniMaxH3Steps } from '../../controls/MiniMaxH3Steps';
 import { TurboPDDToggle } from '../../controls/TurboPDDToggle';
 import { MiniMaxH3SpectrumControls } from '../../controls/MiniMaxH3SpectrumControls';
 import { MiniMaxH3AudioRefiner } from '../../controls/MiniMaxH3AudioRefiner';
+import { MiniMaxH3DeSmear } from '../../controls/MiniMaxH3DeSmear';
 import { MiniMaxH3SigmaShiftControls } from '../../controls/MiniMaxH3SigmaShiftControls';
 import { SectionAccordion } from '../../controls/SectionAccordion';
 import { VideoInterpolationSlider } from '../../controls/VideoInterpolationSlider';
@@ -508,6 +509,7 @@ const Content = () => {
                     <H3SparseAttention />
                     <MiniMaxH3SpectrumControls />
                     <MiniMaxH3AudioRefiner />
+                    <MiniMaxH3DeSmear />
                     <ReferenceScaling name='ref_image_size' />
                     <VideoInterpolationSlider />
                     <TurboLoraSelect bypass />
