@@ -28,7 +28,6 @@ import { FluxTab } from './components/tabs/t2i/Flux';
 import { Flux2Tab } from './components/tabs/t2i/Flux2';
 import { Flux2KleinImageEditTab } from './components/tabs/i2i/Flux2KleinImageEdit';
 import { FluxKontextTab } from './components/tabs/i2i/FluxKontext';
-import { HiDreamTab } from './components/tabs/t2i/HiDream';
 import { Krea2Tab } from './components/tabs/t2i/Krea2';
 import { MossImageTab } from './components/tabs/t2i/MossImage';
 import { PH3Tab } from './components/tabs/t2i/PH3';
@@ -37,23 +36,17 @@ import { H3ImageTab } from './components/tabs/t2i/H3Image';
 import { H3ImageEditTab } from './components/tabs/i2i/H3ImageEdit';
 import { Ideogram46Tab } from './components/tabs/t2i/Ideogram46';
 import { Ideogram46EditTab } from './components/tabs/i2i/Ideogram46Edit';
-import { HiDreamO1Tab } from './components/tabs/i2i/HiDreamO1';
-import { Hunyan15I2VTab } from './components/tabs/i2v/Hunyuan15I2V';
-import { Hunyan15T2VTab } from './components/tabs/t2v/Hunyuan15T2V';
 import { HunyanI2VTab } from './components/tabs/i2v/HunyuanI2V';
 import { HunyanI2VKJTab } from './components/tabs/i2v/HunyuanI2VKJ';
 import { HunyanT2VTab } from './components/tabs/t2v/HunyuanT2V';
 import { HunyanT2VKJTab } from './components/tabs/t2v/HunyuanT2VKJ';
 import { HunyanUpscale } from './components/tabs/upscale/HunyuanUpscale';
-import { LTX2I2VTab } from './components/tabs/i2v/LTX2I2V';
-import { LTX2T2VTab } from './components/tabs/t2v/LTX2T2V';
 import { MMAudioTab } from './components/tabs/audio/MMAudio';
 import { QwenImageTab } from './components/tabs/t2i/QwenImage';
 import { QwenImageEditTab } from './components/tabs/i2i/QwenImageEdit';
 import { QwenImage21Tab } from './components/tabs/i2i/QwenImage21';
 import { SDTab } from './components/tabs/t2i/SD';
 import { SDUpscaleTab } from './components/tabs/upscale/SDUpscale';
-import { SongBloomTab } from './components/tabs/audio/SongBloom';
 import { StableAudioTab } from './components/tabs/audio/StableAudio';
 import { TranscribeTab } from './components/tabs/audio/Transcribe';
 import { VibeVoiceTab } from './components/tabs/audio/VibeVoiceTTS';
@@ -121,11 +114,9 @@ function App() {
                         <WorkflowTabsContextProvider>
                             <WorkflowTabs>
                                 {HunyanT2VTab}
-                                {LTX2T2VTab}
                                 {LTX23T2VTab}
                                 {MiniMaxH3T2VTab}
                                 {RefModManagerTab}
-                                {Hunyan15T2VTab}
                                 {WanI2VTab}
                                 {WanT2VTab}
                                 {Krea2Tab}
@@ -146,16 +137,12 @@ function App() {
                                 {H3ImageEditTab}
                                 {Ideogram46EditTab}
                                 {WanI2VITTab}
-                                {LTX2I2VTab}
                                 {LTX23I2VTab}
                                 {LTX23V2VTab}
                                 {MiniMaxH3I2VTab}
                                 {MiniMaxH3R2VTab}
                                 {WanI2V2STab}
                                 {HunyanI2VTab}
-                                {Hunyan15I2VTab}
-                                {HiDreamTab}
-                                {HiDreamO1Tab}
                                 {FluxTab}
                                 {Flux2Tab}
                                 {HunyanT2VKJTab}
@@ -172,7 +159,6 @@ function App() {
                                 {Drama3Tab}
                                 {ACEMusicFlashTab}
                                 {ACEStepTab}
-                                {SongBloomTab}
                                 {YuE2Tab}
                                 {YuE2CoverTab}
                                 {TranscribeTab}

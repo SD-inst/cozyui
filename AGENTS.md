@@ -956,7 +956,7 @@ insertGraph(api: Workflow, graph: Workflow): string
 import { getFreeNodeId, insertGraph } from '../../../api/utils';
 
 const handler = useEventCallback((api: Workflow, value: any, control: controlType) => {
-    if (!value || !value.length || !control.sampler_id) {
+    if (!value || !value.length || !control.reference_node_id) {
         return;
     }
 
@@ -964,8 +964,8 @@ const handler = useEventCallback((api: Workflow, value: any, control: controlTyp
     const referenceGraph = {
         ':reference': {
             inputs: {},
-            class_type: 'HiDreamO1ReferenceImages',
-            _meta: { title: 'HiDream-O1 Reference Images' },
+            class_type: 'ReferenceMultiLatent',
+            _meta: { title: 'Reference Multi Latent' },
         },
     };
 
@@ -973,7 +973,8 @@ const handler = useEventCallback((api: Workflow, value: any, control: controlTyp
     const refBaseID = insertGraph(api, referenceGraph);
     const refNodeID = refBaseID + ':reference';
 
-    // Connect reference images from array to LoadImage nodes
+    // Connect reference images from array to LoadImage nodes, then wire each
+    // one into a numbered slot of the reference node
     value.forEach((v, idx) => {
         if (!v.enabled) return;
         const imageNodeID = getFreeNodeId(api) + '';
@@ -984,10 +985,6 @@ const handler = useEventCallback((api: Workflow, value: any, control: controlTyp
         };
         api[refNodeID].inputs['images.image_' + (idx + 1)] = [imageNodeID, 0];
     });
-
-    // Connect to the sampler — node ID comes from config.json control field
-    api[control.sampler_id].inputs.positive = [refNodeID, 0];
-    api[control.sampler_id].inputs.negative = [refNodeID, 1];
 });
 ```
 

@@ -12,19 +12,18 @@ This is a yet another frontend for ComfyUI to make it actually not so painful to
 
 - Supported models and modes:
     - T2V
-        - Hunyuan 1/1.5 (Native/Kijai)
+        - Hunyuan 1 (Native/Kijai)
         - Wan 2.1 (Kijai)
-        - LTX-2 T2V / LTX-2.3 T2V
+        - LTX-2.3 T2V
         - MiniMax H3 T2V
     - V2V
         - LTX-2.3 V2V (video-to-video)
     - I2V
-        - Hunyuan 1.5
         - Hunyuan 1 (leapfusion lora)
         - Wan 2.1 (Kijai)
         - Wan 2.1 two-step
         - Wan 2.1 InfiniteTalk (Kijai)
-        - LTX-2 I2V / LTX-2.3 I2V
+        - LTX-2.3 I2V
         - LTX I2V
         - MiniMax H3 I2V
         - MiniMax H3 R2V (reference-to-video)
@@ -32,7 +31,6 @@ This is a yet another frontend for ComfyUI to make it actually not so painful to
         - StableDiffusion 1.5/SDXL
         - Flux.1/2
         - Chroma
-        - HiDream / HiDream-O1
         - Qwen Image
         - Z-Image
         - Anima
@@ -58,7 +56,6 @@ This is a yet another frontend for ComfyUI to make it actually not so painful to
         - VibeVoice (single/dialog, up to 4 speakers)
     - Music
         - ACE Step
-        - SongBloom
 
 - Reference mods (MiniMax H3):
     - Create reusable reference "mods" (a character, scene, or style) from uploaded images/videos/audio in the RefMod Manager tab — each mod is a `.safetensors` file stored locally with a thumbnail, name, description, and type badge (image/video/audio)
@@ -170,19 +167,6 @@ Models are expected to be placed in certain directories relative to ComfyUI root
 - Path: `models/loras/`
 - Filtered by path component `chroma/` (overridable in `config.local.json` as `loras.chroma.filter`)
 
-### HiDream / HiDream-O1
-
-- **Model:** `models/diffusion_models/hidream/` — `hidream_hunyuan_diT_bf16.safetensors` (HiDream), `hidream_o1_image_dev_mxfp8.safetensors` (HiDream-O1)
-- **Text Encoders:** `models/text_encoders/` — `t5xxl_fp8_e4m3fn_scaled.safetensors`, `llama_3.1_8b_instruct_fp8_scaled.safetensors`
-- **CLIP:** `models/clip/` — `clip_g_hidream.safetensors`, `clip_l_hidream.safetensors`
-- **VAE:** `models/vae/hidream.safetensors`
-- HiDream-O1: text encoder and VAE are embedded in the checkpoint
-
-#### HiDream loras
-
-- Path: `models/loras/`
-- Filtered by path component `hidream/` (overridable in `config.local.json` as `loras.hidream.filter`)
-
 ### Qwen Image
 
 - **Model:** `models/diffusion_models/qwen/` — `qwenimage_fp8.safetensors`
@@ -235,13 +219,6 @@ GGUF models can be dynamically offloaded to RAM allowing generating higher resol
 
 - **Text Encoders:** `Kijai/llava-llama-3-8b-text-encoder-tokenizer` and `openai/clip-vit-large-patch14` (downloaded from HuggingFace automatically)
 
-#### Hunyuan 1.5
-
-- **Model:** same as Hunyuan above
-- **Text Encoders:** `models/text_encoders/` — `qwen_2.5_vl_7b_fp8_scaled.safetensors`, `byt5_small_glyphxl_fp16.safetensors`
-- **VAE:** `models/vae/hyvid/hunyuanvideo15_vae_fp16.safetensors`
-- **CLIP Vision (I2V):** `models/clip_vision/sigclip_vision_patch14_384.safetensors`
-
 #### Hunyuan loras
 
 - Path: `models/loras/`
@@ -265,12 +242,6 @@ GGUF models can be dynamically offloaded to RAM allowing generating higher resol
 
 - **Original:** `models/checkpoints/video/ltx-video-2b-v0.9.1.safetensors` (combined model+VAE checkpoint)
 - **Text Encoder:** `models/text_encoders/t5xxl_fp16.safetensors`
-
-#### LTX-2
-
-- **Text Encoder:** `models/text_encoders/gemma_3_12B_it_fp8_e4m3fn.safetensors`
-- **VAE (Video):** `models/vae/ltx2_vae.safetensors`
-- **VAE (Audio):** `models/vae/ltx2/ltx2_audiovae.safetensors`
 
 #### LTX-2.3
 
@@ -297,10 +268,6 @@ GGUF models can be dynamically offloaded to RAM allowing generating higher resol
 - **Synchformer:** `models/mmaudio/mmaudio_synchformer_fp16.safetensors`
 
 Some files can be downloaded with `docker/download_models.sh`, some are automatically downloaded on first generation.
-
-### SongBloom
-
-- **Model:** `models/checkpoints/audio/songbloom_full_150s_dpo.safetensors` (includes text encoding)
 
 ### ACE Step
 
