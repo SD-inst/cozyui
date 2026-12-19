@@ -84,8 +84,10 @@ const TagRow = ({ tag }: { tag: CustomTag }) => {
         await db.customTags.delete(tag.name);
         setConfirmDelete(false);
     };
+    // A tag may be a long phrase, so the field grows down with it; Enter saves
+    // and Shift+Enter writes the line break, the way the chat does.
     const onKeyDown = (e: React.KeyboardEvent) => {
-        if (e.key === 'Enter') {
+        if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
             void save();
         }
@@ -104,11 +106,13 @@ const TagRow = ({ tag }: { tag: CustomTag }) => {
                     <TextField
                         size='small'
                         autoFocus
+                        multiline
+                        maxRows={6}
                         label={tr('customTags.name')}
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         onKeyDown={onKeyDown}
-                        sx={{ flex: 2, minWidth: 180 }}
+                        sx={{ flex: 3, minWidth: 200 }}
                     />
                     <TextField
                         size='small'
@@ -116,7 +120,7 @@ const TagRow = ({ tag }: { tag: CustomTag }) => {
                         value={alias}
                         onChange={(e) => setAlias(e.target.value)}
                         onKeyDown={onKeyDown}
-                        sx={{ flex: 3, minWidth: 200 }}
+                        sx={{ flex: 1, minWidth: 120 }}
                     />
                     <IconButton
                         onClick={save}
@@ -216,8 +220,10 @@ export const CustomTagsPanel = () => {
             setAlias('');
         }
     };
+    // Enter saves and Shift+Enter writes the line break — the tag may be a
+    // long phrase, and its field grows down with it.
     const onKeyDown = (e: React.KeyboardEvent) => {
-        if (e.key === 'Enter') {
+        if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
             void add();
         }
@@ -241,12 +247,14 @@ export const CustomTagsPanel = () => {
             <Box display='flex' gap={1} alignItems='center' flexWrap='wrap'>
                 <TextField
                     size='small'
+                    multiline
+                    maxRows={6}
                     label={tr('customTags.name')}
                     placeholder={tr('customTags.name_placeholder')}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     onKeyDown={onKeyDown}
-                    sx={{ flex: 2, minWidth: 180 }}
+                    sx={{ flex: 3, minWidth: 200 }}
                 />
                 <TextField
                     size='small'
@@ -255,7 +263,7 @@ export const CustomTagsPanel = () => {
                     value={alias}
                     onChange={(e) => setAlias(e.target.value)}
                     onKeyDown={onKeyDown}
-                    sx={{ flex: 3, minWidth: 200 }}
+                    sx={{ flex: 1, minWidth: 120 }}
                 />
                 <Button
                     variant='outlined'
