@@ -175,6 +175,10 @@ const translation = {
         tab_json_diff: 'Config diff',
         tab_media_diff: 'Media diff',
         tab_timings_diff: 'Timings',
+        audio_compare_hint:
+            'Tab switches A/B; use the speaker buttons to hear both tracks',
+        mute: 'Mute',
+        unmute: 'Unmute',
         timings_other: 'other',
         no_timings: 'No timings recorded',
         node_timings: 'Node timings',

@@ -174,6 +174,10 @@ const translation = {
         tab_json_diff: 'Параметры',
         tab_media_diff: 'Медиа',
         tab_timings_diff: 'Тайминги',
+        audio_compare_hint:
+            'Tab переключает A/B; кнопки динамика позволяют слышать оба трека',
+        mute: 'Выключить звук',
+        unmute: 'Включить звук',
         timings_other: 'прочее',
         no_timings: 'Тайминги не записаны',
         node_timings: 'Тайминги нод',

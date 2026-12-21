@@ -37,9 +37,11 @@ import { db } from './db';
 import Lightbox from 'yet-another-react-lightbox';
 import { StickyZoom } from '../controls/StickyZoom';
 import Fullscreen from 'yet-another-react-lightbox/plugins/fullscreen';
+import { AudioCompare } from './AudioCompare';
 
 const VideoCompare = () => {
     const { A_id, B_id, open } = useContext(CompareContext);
+    const tr = useTranslate();
     const [loaded, setLoaded] = useState([false, false]);
     const [lbOpen, setLbOpen] = useState(false);
     const [index, setIndex] = useState(0);
@@ -107,6 +109,8 @@ const VideoCompare = () => {
         }
         return t.url;
     });
+    const audioPair =
+        tasks[0].type === 'audio' && tasks[1].type === 'audio';
     const VideoViewer = ({ i }: { i: number }) => (
         <video
             key={i}
@@ -184,21 +188,42 @@ const VideoCompare = () => {
             alignItems='center'
             justifyContent='center'
         >
-            {[0, 1].map((i) => (
-                <Box
-                    sx={{
-                        maxWidth: {
-                            xs: 200,
-                            md: 300,
-                            lg: 400,
-                        },
-                    }}
-                    key={i}
-                >
-                    {tasks[i]?.type === 'gifs' ? <VideoViewer i={i} /> : null}
-                    {tasks[i]?.type === 'images' ? <ImageViewer i={i} /> : null}
-                </Box>
-            ))}
+            {audioPair ? (
+                <AudioCompare
+                    key={`${tasks[0].id}:${tasks[1].id}`}
+                    urls={urls}
+                />
+            ) : (
+                [0, 1].map((i) => (
+                    <Box
+                        sx={{
+                            maxWidth: {
+                                xs: 200,
+                                md: 300,
+                                lg: 400,
+                            },
+                        }}
+                        key={i}
+                    >
+                        {tasks[i]?.type === 'gifs' ? (
+                            <VideoViewer i={i} />
+                        ) : null}
+                        {tasks[i]?.type === 'images' ? (
+                            <ImageViewer i={i} />
+                        ) : null}
+                        {tasks[i]?.type === 'audio' ? (
+                            <audio
+                                src={urls[i]}
+                                controls
+                                aria-label={`${tr('controls.audio')} ${
+                                    i === 0 ? 'A' : 'B'
+                                }`}
+                                style={{ width: '100%' }}
+                            />
+                        ) : null}
+                    </Box>
+                ))
+            )}
             <Lightbox
                 open={lbOpen}
                 index={index}
