@@ -1,6 +1,12 @@
 import 'fake-indexeddb/auto';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+    act,
+    fireEvent,
+    render,
+    screen,
+    waitFor,
+} from '@testing-library/react';
 import { db } from '../history/db';
 import { CustomTagsPanel } from './CustomTagsPanel';
 
@@ -12,13 +18,35 @@ beforeAll(() => {
 
 /** Open the accordion, which is where its content first mounts. Named, so the
  *  toggle is picked out whatever else the section grows. */
-const expand = () =>
-    fireEvent.click(screen.getByRole('button', { name: /Custom tags/i }));
+const expand = async () => {
+    await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Custom tags/i }));
+    });
+};
 
-const fill = (label: string, value: string) => {
+const change = async (field: HTMLElement, value: string) => {
+    await act(async () => {
+        fireEvent.change(field, { target: { value } });
+    });
+};
+
+const fill = async (label: string, value: string) => {
     const field = screen.getByLabelText(label);
-    fireEvent.change(field, { target: { value } });
+    await change(field, value);
     return field;
+};
+
+const click = async (name: string) => {
+    await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name }));
+    });
+    await settleTags();
+};
+
+const settleTags = async () => {
+    await act(async () => {
+        await db.customTags.orderBy('name').toArray();
+    });
 };
 
 describe('CustomTagsPanel', () => {
@@ -28,11 +56,12 @@ describe('CustomTagsPanel', () => {
 
     it('stores a tag with its aliases and the index built from both', async () => {
         render(<CustomTagsPanel />);
-        expand();
+        await expand();
+        await settleTags();
         expect(await screen.findByText('No custom tags yet')).toBeInTheDocument();
-        fill('Tag', 'single static shot');
-        fill('Aliases', 'sss, sst');
-        fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+        await fill('Tag', 'single static shot');
+        await fill('Aliases', 'sss, sst');
+        await click('Add');
         expect(
             await screen.findByText('single static shot'),
         ).toBeInTheDocument();
@@ -43,15 +72,18 @@ describe('CustomTagsPanel', () => {
 
     it('keeps one tag per name rather than letting a rename eat the other', async () => {
         render(<CustomTagsPanel />);
-        expand();
-        fill('Tag', 'blue horizon');
-        fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+        await expand();
+        await settleTags();
+        await fill('Tag', 'blue horizon');
+        await click('Add');
         await screen.findByText('blue horizon');
-        fill('Tag', 'blue horizon');
-        fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+        await fill('Tag', 'blue horizon');
+        await click('Add');
         // The second one is refused: the name is what the completion inserts,
         // so two tags of one name would leave one of them unreachable.
-        await waitFor(() => expect(db.customTags.count()).resolves.toBe(1));
+        await waitFor(async () =>
+            expect(await db.customTags.count()).toBe(1),
+        );
     });
 
     it('moves a tag to its new name when it is renamed', async () => {
@@ -62,14 +94,13 @@ describe('CustomTagsPanel', () => {
             updatedAt: Date.now(),
         });
         render(<CustomTagsPanel />);
-        expand();
+        await expand();
+        await settleTags();
         await screen.findByText('old name');
-        fireEvent.click(screen.getByRole('button', { name: 'Edit tag' }));
+        await click('Edit tag');
         // The add row has a field of the same label; this is the row's own.
-        fireEvent.change(screen.getByDisplayValue('old name'), {
-            target: { value: 'new name' },
-        });
-        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+        await change(screen.getByDisplayValue('old name'), 'new name');
+        await click('Save');
         await screen.findByText('new name');
         expect(await db.customTags.get('old name')).toBeUndefined();
         expect(await db.customTags.get('new name')).toMatchObject({
@@ -86,10 +117,13 @@ describe('CustomTagsPanel', () => {
             updatedAt: Date.now(),
         });
         render(<CustomTagsPanel />);
-        expand();
+        await expand();
+        await settleTags();
         await screen.findByText('gone');
-        fireEvent.click(screen.getByRole('button', { name: 'Delete tag' }));
-        fireEvent.click(await screen.findByRole('button', { name: 'OK' }));
-        await waitFor(() => expect(db.customTags.count()).resolves.toBe(0));
+        await click('Delete tag');
+        await click('OK');
+        await waitFor(async () =>
+            expect(await db.customTags.count()).toBe(0),
+        );
     });
 });

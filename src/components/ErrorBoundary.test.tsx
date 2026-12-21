@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { polyglot } from '../testUtils';
+import { recordActWarning } from '../testActWarnings';
 import {
     dismissCrashReports,
     installCrashReporting,
@@ -21,7 +22,9 @@ const Broken = ({ message }: { message: string }) => {
 let consoleError: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
-    consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    consoleError = vi
+        .spyOn(console, 'error')
+        .mockImplementation((...args) => recordActWarning(...args));
 });
 
 afterEach(() => {

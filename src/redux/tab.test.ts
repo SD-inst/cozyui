@@ -7,6 +7,7 @@ import {
     setPrompt,
     tab as reducer,
 } from './tab';
+import { recordActWarning } from '../testActWarnings';
 
 const initialState = () => reducer(undefined, { type: 'INIT' });
 
@@ -83,7 +84,9 @@ describe('tab slice — addResult', () => {
     });
 
     it('returns unchanged state when neither tab_name nor prompt_id is set', () => {
-        const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const spy = vi
+            .spyOn(console, 'error')
+            .mockImplementation((...args) => recordActWarning(...args));
         const s = initialState();
         const next = reducer(
             s,
@@ -97,7 +100,9 @@ describe('tab slice — addResult', () => {
 describe('tab slice — setPrompt + result relocation', () => {
     it('moves a temporary prompt result to the tab when setPrompt resolves the tab', () => {
         const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const errorSpy = vi
+            .spyOn(console, 'error')
+            .mockImplementation((...args) => recordActWarning(...args));
         let s = initialState();
         // Simulate: result arrived before setPrompt
         s = reducer(

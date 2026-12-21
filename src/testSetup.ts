@@ -4,8 +4,30 @@
 import '@testing-library/jest-dom/vitest';
 import { afterEach } from 'vitest';
 import { missingTranslations } from './i18n/missingKeys';
+import { recordActWarning, takeActWarnings } from './testActWarnings';
 // Registers the missing-key hook on the shared polyglots.
 import './testUtils';
+
+// React reports an update outside act through console.error. Keep the warning
+// visible for diagnosis, but also collect it so the test fails instead of
+// letting an asynchronous update slip through unnoticed. Other console errors
+// are deliberately left alone: several tests intentionally render crashes.
+const originalConsoleError = console.error;
+console.error = (...args) => {
+    recordActWarning(...args);
+    originalConsoleError(...args);
+};
+
+afterEach(() => {
+    const warnings = takeActWarnings();
+    if (warnings.length) {
+        throw new Error(
+            `React updates were not wrapped in act(...):\n${warnings.join(
+                '\n\n',
+            )}`,
+        );
+    }
+});
 
 // A missing translation is a product bug: the component renders its raw key
 // where a label should be. The polyglot records those keys instead of only

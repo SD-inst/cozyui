@@ -1,6 +1,12 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it, beforeEach } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+    act,
+    fireEvent,
+    render,
+    screen,
+    waitFor,
+} from '@testing-library/react';
 
 import { settings } from '../../hooks/settings';
 import { db } from '../history/db';
@@ -13,14 +19,16 @@ const stored = async (): Promise<string | undefined> =>
 
 // The path real typing takes: the prototype setter, so React's value tracker
 // sees the change, then the change event.
-const type = (input: HTMLInputElement, text: string) => {
+const type = async (input: HTMLInputElement, text: string) => {
     const setValue = Object.getOwnPropertyDescriptor(
         HTMLInputElement.prototype,
         'value',
     )?.set as (this: HTMLInputElement, value: string) => void;
-    input.focus();
-    setValue.call(input, text);
-    fireEvent.change(input);
+    await act(async () => {
+        input.focus();
+        setValue.call(input, text);
+        fireEvent.change(input);
+    });
 };
 
 describe('SettingNumber', () => {
@@ -41,33 +49,37 @@ describe('SettingNumber', () => {
         render(<SettingNumber name={name} defaultValue={7} min={0} />);
         const input = (await screen.findByDisplayValue('7')) as HTMLInputElement;
 
-        type(input, '-1');
+        await type(input, '-1');
 
         // Clamping mid-keystroke would fight the field: the minus has to be
         // typeable on its way to whatever the user means.
         expect(input).toHaveValue(-1);
-        expect(await stored()).toBe('-1');
+        await waitFor(async () => expect(await stored()).toBe('-1'));
     });
 
     it('settles on the minimum once the field is left below it', async () => {
         render(<SettingNumber name={name} defaultValue={7} min={0} />);
         const input = (await screen.findByDisplayValue('7')) as HTMLInputElement;
 
-        type(input, '-1');
-        fireEvent.blur(input);
+        await type(input, '-1');
+        await act(async () => {
+            fireEvent.blur(input);
+        });
 
         await waitFor(() => expect(input).toHaveValue(0));
-        expect(await stored()).toBe('0');
+        await waitFor(async () => expect(await stored()).toBe('0'));
     });
 
     it('falls back to the default when the field is left empty', async () => {
         render(<SettingNumber name={name} defaultValue={7} min={0} />);
         const input = (await screen.findByDisplayValue('7')) as HTMLInputElement;
 
-        type(input, '');
-        fireEvent.blur(input);
+        await type(input, '');
+        await act(async () => {
+            fireEvent.blur(input);
+        });
 
         await waitFor(() => expect(input).toHaveValue(7));
-        expect(await stored()).toBe('7');
+        await waitFor(async () => expect(await stored()).toBe('7'));
     });
 });
