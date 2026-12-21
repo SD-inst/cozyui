@@ -7,6 +7,7 @@ import {
     DialogTitle,
     Menu,
     MenuItem,
+    Tooltip,
 } from '@mui/material';
 import { useContext, useState } from 'react';
 import toast from 'react-hot-toast';
@@ -24,6 +25,7 @@ export const HistoryCardMenu = ({ output }: { output: TaskResult }) => {
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     const { setCompare, selected_id } = useContext(CompareContext);
     const [open, setOpen] = useState(false);
+    const menuLabel = tr('controls.history_card_menu', { id: output.id });
     const handleCompareWithPrev = async () => {
         setAnchor(null);
         let tasks = null;
@@ -101,13 +103,18 @@ export const HistoryCardMenu = ({ output }: { output: TaskResult }) => {
     };
     return (
         <>
-            <Button
-                size='small'
-                onClick={(e) => setAnchor(e.currentTarget)}
-                startIcon={selected_id === output.id ? <CompareArrows /> : null}
-            >
-                <MoreVert />
-            </Button>
+            <Tooltip title={menuLabel}>
+                <Button
+                    size='small'
+                    aria-label={menuLabel}
+                    onClick={(e) => setAnchor(e.currentTarget)}
+                    startIcon={
+                        selected_id === output.id ? <CompareArrows /> : null
+                    }
+                >
+                    <MoreVert />
+                </Button>
+            </Tooltip>
             <Menu
                 open={!!anchor}
                 anchorEl={anchor}

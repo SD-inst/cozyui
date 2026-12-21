@@ -8,6 +8,7 @@ import {
     OutlinedInput,
     Pagination,
     TextField,
+    Tooltip,
     Typography,
 } from '@mui/material';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -211,17 +212,20 @@ export const HistoryPanel = ({ ...props }: ListProps) => {
                                 onChange={(e) => setPrompt(e.target.value)}
                                 sx={{ ml: { xs: 1, lg: 0 }, mb: 2 }}
                                 endAdornment={
-                                    <Button
-                                        size='small'
-                                        sx={{
-                                            mr: -3,
-                                            backgroundColor: 'transparent',
-                                        }}
-                                        disableRipple
-                                        onClick={() => setPrompt('')}
-                                    >
-                                        <Close />
-                                    </Button>
+                                    <Tooltip title={tr('controls.clear_filter')}>
+                                        <Button
+                                            size='small'
+                                            aria-label={tr('controls.clear_filter')}
+                                            sx={{
+                                                mr: -3,
+                                                backgroundColor: 'transparent',
+                                            }}
+                                            disableRipple
+                                            onClick={() => setPrompt('')}
+                                        >
+                                            <Close />
+                                        </Button>
+                                    </Tooltip>
                                 }
                                 fullWidth
                             />
