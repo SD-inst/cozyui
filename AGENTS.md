@@ -612,11 +612,13 @@ Top-level `llm` section of `public/conf/config.json` (type `llmConfigType` in `s
 
 | File | Purpose |
 |------|---------|
-| [`ChatComponent.tsx`](src/components/chat/ChatComponent.tsx) | Accordion chat: message list, CONNECTING/THINKING indicators, input, send / new-chat / clear / abort / refine buttons |
-| [`BouncingTextIndicator.tsx`](src/components/chat/BouncingTextIndicator.tsx) | Bouncing-letters status indicator (single component, `text` prop): CONNECTING — between request and first stream chunk; THINKING — while reasoning streams. One-shot auto-scroll to itself, see "Auto-Scroll" below |
+| [`ChatComponent.tsx`](src/components/chat/ChatComponent.tsx) | Accordion chat: the section selector, the media the first message carries, and which prompt each section answers with |
+| [`ChatSection.tsx`](src/components/chat/ChatSection.tsx) | One conversation: message list, CONNECTING/THINKING indicators, input, send / history / clear / abort buttons |
+| [`ChatHistoryMenu.tsx`](src/components/chat/ChatHistoryMenu.tsx) | The dropdown of dialogs this section has filed away: take one, delete one (asked) |
 | [`ChatMessage.tsx`](src/components/chat/ChatMessage.tsx) | Single message: text (`pre-wrap`) + wrapping media row (image thumbs and compact videos — 100px, no controls, click to play/pause) |
-| [`prompts/*.ts`](src/components/chat/prompts/) | System prompts per mode: `minimaxH3T2V.ts`, `minimaxH3I2V.ts`, `minimaxH3R2V.ts`, `aceMusicFlash.ts` |
-| [`useOpenAIChat.ts`](src/hooks/useOpenAIChat.ts) | Chat state, streaming, `sendMessage(content, context?, media?)` (which imports the system prompt it sends — see "Chat system prompts are lazy chunks"), per-tab IndexedDB persistence (`db.chatLogs`) |
+| [`prompts/*.ts`](src/components/chat/prompts/) | System prompts per mode: `minimaxH3T2V.ts`, `minimaxH3I2V.ts`, `minimaxH3R2V.ts`, `aceMusicFlash.ts`, plus `editing.ts` — the paragraph that turns any of them into an editing prompt |
+| [`useOpenAIChat.ts`](src/hooks/useOpenAIChat.ts) | Chat state, streaming, `sendMessage(content, context?, media?)` (which imports the system prompt it sends — see "Chat system prompts are lazy chunks"), `load(messages)` to hand a stored dialog back to the chat, per-tab-and-section IndexedDB persistence (`db.chatLogs`) |
+| [`useChatHistory.ts`](src/hooks/useChatHistory.ts) | The archived dialogs of one tab and section: `listChatHistory`, `archiveSection` (files the dialog and trims to the limit), `takeChat` (reads one and removes it), `trimChatHistory` |
 | [`useStructuredPromptReceiver.ts`](src/hooks/useStructuredPromptReceiver.ts) | Splits one structured chat answer into the several form fields it belongs to — see "One answer, several fields" |
 | [`useMessageProcessor.ts`](src/hooks/useMessageProcessor.ts) | `processUserMessage(text, media?)` → message with processed media parts |
 | [`useImageProcessor.ts`](src/hooks/useImageProcessor.ts) | `processImage` (fetch → JPEG → `image_url` base64), `processVideo` (fetch → `input_video` base64) |
@@ -634,18 +636,43 @@ export type mediaFieldType = {
 <ChatComponent
     promptFieldName='prompt'   // Form field that receives the generated prompt
     mediaFields={[...]}        // Optional — files attached to the first message
-    systemPrompt={...}         // System prompt — imported when a generation starts
+    systemPrompt={...}         // Generation prompt — imported when a generation starts
     transformFirstMessage={fn} // Optional — rewrite of the first user message
+    extractText={fn}           // Optional — the user's own words back out of it
+    editing={{                 // Optional — what the editing section does
+        systemPrompt,          //   with this tab's fields; every field left
+        transformFirstMessage, //   out stays the shared one (see below)
+        extractText,
+    }}
 />
 ```
 
-- `mediaFields` extraction: a string field yields a single item; an array field (e.g. `ArrayInput`) yields `entry[itemField]` per entry. Image-kind entries with video extensions are filtered out. Video-kind entries are included only when `llm.supportsVideo` is true. Media is attached **only to the first user message** of the chat.
-- "New chat" restores only the text after the first `description=` marker of the stored first message (`extractFirstMessageText`), so the length/aspect prefix is not duplicated.
-- Chat logs persist per tab in IndexedDB and survive page reloads.
+- `mediaFields` extraction: a string field yields a single item; an array field (e.g. `ArrayInput`) yields `entry[itemField]` per entry. Image-kind entries with video extensions are filtered out. Video-kind entries are included only when `llm.supportsVideo` is true. Media is attached **only to the first user message** of a dialog — and each section holds its own dialog, so each one's first message gets the attachments.
+- Re-editing a dialog is done with the **edit button of its first message**, which is why there is no "start over" button of its own: it puts that message's text back in the input and drops everything after it.
+- Chat logs persist per tab **and section** in IndexedDB and survive page reloads. A session carries the generation dialog only (`useSaveSession`, `SnapshotApplier`); RESET clears every section of the tab.
+
+### A chat is two dialogs, not one — IMPORTANT
+
+Every chat has a **generation** section and an **editing** section. They are separate conversations: separate messages, separate in-flight request, separate `db.chatLogs` record (`id` = `generation` / `editing`), separate history. `ChatSection` is mounted `key={mode}`, so switching swaps the conversation rather than rewriting it — which is the whole point: an editing exchange must not pollute the dialog that produced the prompt, and neither has to be thrown away to start the other.
+
+- The editing section of a tab that says nothing about it **revises `promptFieldName`**: the first message is `// instruction` + `// prompt` (read with `getValues` at send time, not a watched value), and the answer replaces the field.
+- **The editing message carries the state the prompt was written for — `// current`, not a summary of it.** Where the tab has a generation `transformFirstMessage`, editing calls *that* with the current field value and sends the result verbatim: the very message the standing prompt was generated from, `length=` / `aspect=` / `edited_image=` / `refmods=` / `speakers=` lines and all, with the prompt on its `description=` line. Rebuilding the context per section would drift from the generation one and, more concretely, would edit blind: "make it vertical" with no `aspect=` to read is a guess, and `Picture N` labels that no longer name the attached thumbnails are worse than no labels. The `// current` lines are the form's state and never part of the answer (`prompts/editing.ts` says so); an instruction that asks for a different state is answered by writing the prompt *for* that state, since the user sets the field next.
+- Its system prompt is **the tab's own generation prompt with `prompts/editing.ts` appended** — not a separate editing prompt. The generation prompt is what defines the shape of a correct answer for that tab (six sections for R2V, `<|speaker:N|>` tags for Drama3, `// style` + `// lyrics` for YuE2); an editing prompt written from scratch would drift from it and edit the answer out of the workflow. Both halves are lazy chunks and both are cached, so the reuse costs no download.
+- A tab overrides a section **one field at a time** (`mergeSection`): overriding only `transformFirstMessage` — MOSS Image adds a `// canvas` section because the caption is written for a size the chat cannot otherwise see — keeps the shared prompt and the shared `extractText`.
+- A prompt field is not necessarily a string — `DoublePromptInput` stores `{ text, duplicate }` — so the shared editing transform reads it through [`promptTextOf`](src/utils/promptField.ts). Writing back needs no such care: the control converts a plain string written into its field on the spot.
+
+### Chat history — the dialogs a chat gives up — IMPORTANT
+
+CLEAR is destructive and the model cannot be asked back, so clearing files the dialog away first, and the **History** button of that tab and section lists what was filed. Taking a row is the operation the menu exists for, and it is never a loss: the dialog on screen goes into the list in the row's place, and the row is taken out of the list — so reaching into the archive can never push a dialog out of it, and the list cannot grow by swapping.
+
+- Stored in `db.chatHistory`, scoped `[tab+mode+timestamp]` — the compound index is the whole access pattern (a section's dialogs newest-first, and the same range from the other end to trim). Rows carry `preview` (the opening of the dialog, from the first user message with `extractText` applied) so drawing a menu never parses a conversation whose media parts run to megabytes.
+- The limit is the `chat_history_limit` setting (default 10, `SettingNumber` in the settings accordion). Zero is history switched off, and the next trim empties what had been kept.
+- **An empty chat files nothing.** An empty entry would cost a real dialog its place in a list the user keeps short on purpose — and CLEAR is not even rendered when there is nothing to clear.
+- Deleting a row asks; taking one does not.
 
 ### Chat Auto-Scroll — IMPORTANT
 
-Auto-scroll must scroll **only the chat's message list container** (the `Box` with `maxHeight: 500, overflowY: 'auto'` in `ChatComponent`), never the whole page:
+Auto-scroll must scroll **only the chat's message list container** (the `Box` with `maxHeight: 500, overflowY: 'auto'` in `ChatSection`), never the whole page:
 
 - Use `container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' })` — **never `scrollIntoView()`**, which can drag the entire page along with the chat (the indicator initially used it and had to be redone).
 - Scroll triggers: new messages, generation completion, and the appearance of the CONNECTING/THINKING indicators (covers e.g. "Regenerate", where the message count does not change and the messages effect alone would not fire).
@@ -673,7 +700,7 @@ Images use the standard format: `{ "type": "image_url", "image_url": { "url": "d
 
 Some models take more than one text: YuE2 wants a style and its lyrics, ACE Music Flash a caption and its lyrics. The chat has one answer and one place to write it, so the answer is a **structured prompt** — `// section` headers with the content starting on the next line — written by the model verbatim and split by the tab, never by the chat:
 
-- The model is told to answer with nothing but the sections (see `yue2.ts`, `aceMusicFlash.ts`); the same `// name` format is used in the other direction, when a mode sends the current field values to the model as its first message — [`buildStructuredPrompt`](src/utils/structuredPrompt.ts) assembles it, [`parseStructuredPrompt`](src/utils/structuredPrompt.ts) reads it back, and the mode's `extractText` recovers the user's own words from it for "new chat" / "edit message".
+- The model is told to answer with nothing but the sections (see `yue2.ts`, `aceMusicFlash.ts`); the same `// name` format is used in the other direction, when a mode sends the current field values to the model as its first message — [`buildStructuredPrompt`](src/utils/structuredPrompt.ts) assembles it, [`parseStructuredPrompt`](src/utils/structuredPrompt.ts) reads it back, and the section's `extractText` recovers the user's own words from it when a dialog is re-opened through "edit message" or listed in the history menu.
 - The chat writes the answer into one **transient** form field (`promptFieldName`, `prompt` by default), which no control of the tab owns. [`useStructuredPromptReceiver`](src/hooks/useStructuredPromptReceiver.ts) watches that field, writes each section into the field it names, then clears and unregisters the transient one — a `prompt` left behind would show up in every other tab's "send to" menu. The tab's `// section` → form field mapping is a module-level constant, because its identity is an effect dependency.
 - A section the answer did not include leaves its field untouched (`pickSection` returns `undefined`), which is how an editing answer that omits the optional `// ABC` keeps the field's own value. Section names match ignoring case, since a model that capitalises a header is one letter away from silently filling nothing.
 
@@ -700,9 +727,9 @@ Splitting the file off is only half of it: `WorkflowTabs` renders **every** tab'
 
   <ChatComponent systemPrompt={animaSystemPrompt} />
   ```
-- `ChatComponent.systemPrompt` and `chatModeType.systemPrompt` accept `lazyPromptType` (`string | (() => Promise<string>)`) from [`src/utils/lazyPrompt.ts`](src/utils/lazyPrompt.ts). `resolveLazyPrompt` there does the importing and **memoizes the resolved text per loader**, so a second generation — on any tab, after any remount — never goes through the loader again. A rejection is dropped from the cache rather than kept, so one failed chunk fetch (the app offline, or a stale index naming hashed chunks a redeploy removed) does not poison the loader for the session.
-- The system prompt is **never part of `messages`**: `sendMessage` composes it into the request only. The chat state, and the `db.chatLogs` record it persists, stay free of a prompt that can run to tens of kilobytes; switching a multi-mode chat needs no rewrite of the stored conversation; and a system message a log picked up from an older build is stripped and replaced by the live one at send time.
-- Multi-mode chats (YuE2): put the loader in each mode; only the mode active when the user sends is imported.
+- `ChatComponent.systemPrompt` and `chatSectionType.systemPrompt` accept `lazyPromptType` (`string | (() => Promise<string>)`) from [`src/utils/lazyPrompt.ts`](src/utils/lazyPrompt.ts). `resolveLazyPrompt` there does the importing and **memoizes the resolved text per loader**, so a second generation — on any tab, after any remount — never goes through the loader again. A rejection is dropped from the cache rather than kept, so one failed chunk fetch (the app offline, or a stale index naming hashed chunks a redeploy removed) does not poison the loader for the session.
+- The system prompt is **never part of `messages`**: `sendMessage` composes it into the request only. The chat state, and the `db.chatLogs` record it persists, stay free of a prompt that can run to tens of kilobytes; switching section, or replacing a generation prompt, needs no rewrite of the stored conversation; and a system message a log picked up from an older build is stripped and replaced by the live one at send time.
+- A chat with its own editing section (YuE2, ACE Music Flash) puts a loader in `editing` too; only the section the user sends from is imported. The shared editing prompt is `prompts/editing.ts`, resolved beside the generation one.
 - One-shot LLM calls outside `ChatComponent` (e.g. `convertWithLLM` in `MossLayoutEditor`) `await import()` the prompt inline at the call site.
 - When adding a new prompt module, follow the same pattern — a static `import { … } from '…/prompts/…'` anywhere regrows the main chunk.
 

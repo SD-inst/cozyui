@@ -14,6 +14,7 @@ export enum settings {
     custom_tags_chat_tabs = 'custom_tags_chat_tabs',
     activation_tags_enabled_tabs = 'activation_tags_enabled_tabs',
     chat_stream = 'chat_stream',
+    chat_history_limit = 'chat_history_limit',
     letterbox_crop = 'letterbox_crop',
     llm_url = 'llm_url',
     llm_api_key = 'llm_api_key',

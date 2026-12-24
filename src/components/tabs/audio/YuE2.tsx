@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback } from 'react';
 import { useWatch } from 'react-hook-form';
 import { ChatComponent } from '../../chat/ChatComponent';
 import { AbcPlanningToggle } from '../../controls/AbcPlanningToggle';
@@ -92,24 +92,6 @@ const Content = () => {
         [],
     );
 
-    const modes = useMemo(
-        () => [
-            {
-                id: 'generation',
-                label: tr('controls.chat_mode_generation'),
-                systemPrompt: yue2GenerationPrompt,
-            },
-            {
-                id: 'editing',
-                label: tr('controls.chat_mode_editing'),
-                systemPrompt: yue2EditingPrompt,
-                transformFirstMessage: editingTransform,
-                extractText: extractInstruction,
-            },
-        ],
-        [tr, editingTransform, extractInstruction],
-    );
-
     useStructuredPromptReceiver(yuE2ChatSections);
 
     return (
@@ -128,9 +110,12 @@ const Content = () => {
                     defaultValue={defaultLyrics}
                 />
                 <ChatComponent
-                    modes={modes}
-                    defaultMode='generation'
-                    promptFieldName='prompt'
+                    systemPrompt={yue2GenerationPrompt}
+                    editing={{
+                        systemPrompt: yue2EditingPrompt,
+                        transformFirstMessage: editingTransform,
+                        extractText: extractInstruction,
+                    }}
                 />
                 <AbcPlanningToggle
                     name='abc_planning'

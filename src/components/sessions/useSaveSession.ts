@@ -37,8 +37,11 @@ export const useSaveSession = () => {
             for (const f of EXCLUDE_FIELDS) {
                 delete values[f];
             }
+            // A session carries the generation dialog: the form values it
+            // restores are the answer to that conversation, and the editing
+            // one is a scratch pad over them.
             const chat = await db.chatLogs
-                .where({ tab: tab_name, id: 'main' })
+                .where({ tab: tab_name, id: 'generation' })
                 .first()
                 .then((r) => r?.messages);
             const refs = walkMediaFields(values);
@@ -70,7 +73,7 @@ export const useSaveSession = () => {
             });
             // Reset the form and chat so the user can experiment (like RESET).
             await db.formState.delete(tab_name);
-            await db.chatLogs.where({ tab: tab_name, id: 'main' }).delete();
+            await db.chatLogs.where({ tab: tab_name }).delete();
             reset();
             setDefaults();
             dispatch(reloadChat(tab_name));

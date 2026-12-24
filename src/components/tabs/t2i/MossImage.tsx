@@ -21,6 +21,8 @@ import { WidthHeight } from '../../controls/WidthHeightInput';
 import { useTranslate } from '../../../i18n/I18nContext';
 import { useRegisterHandler } from '../../contexts/TabContext';
 import { useTurboLoraHandler } from '../../../hooks/useTurboLoraHandler';
+import { buildStructuredPrompt } from '../../../utils/structuredPrompt';
+import { promptTextOf } from '../../../utils/promptField';
 import { WFTab } from '../../WFTab';
 
 const MossLayoutEditor = lazy(() =>
@@ -65,20 +67,25 @@ const MossChat = () => {
             }
         },
     );
-    const refineMessage = useEventCallback(
-        (promptText: string): string => {
-            const [width, height] = getValues(['width', 'height']) as [
-                number,
-                number,
-            ];
-            return `Update the prompt. Canvas size: ${width}x${height}.\n\n${promptText}`;
-        },
-    );
+    // The canvas a caption is written for is part of what an edit has to keep
+    // true, so this tab says it to the model next to the prompt instead of
+    // leaving it in the field the chat cannot see.
+    const editingTransform = useEventCallback((text: string): string => {
+        const [width, height] = getValues(['width', 'height']) as [
+            number,
+            number,
+        ];
+        return buildStructuredPrompt([
+            ['instruction', text],
+            ['canvas', `${width}x${height}`],
+            ['prompt', promptTextOf(getValues('prompt'))],
+        ]);
+    });
     return (
         <ChatComponent
             systemPrompt={mossImageSystemPrompt}
             transformAssistantMessage={transform}
-            buildRefineMessage={refineMessage}
+            editing={{ transformFirstMessage: editingTransform }}
         />
     );
 };

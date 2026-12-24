@@ -29,6 +29,15 @@ afterEach(() => {
     }
 });
 
+// jsdom never implements `Element.scrollTo`, which is how every scrolling
+// container of the app keeps itself at the bottom. A component test that
+// renders one would fail on the gap rather than on anything the code does.
+Object.defineProperty(Element.prototype, 'scrollTo', {
+    value: () => undefined,
+    writable: true,
+    configurable: true,
+});
+
 // A missing translation is a product bug: the component renders its raw key
 // where a label should be. The polyglot records those keys instead of only
 // warning (see `testUtils.ts`), so they fail the test that rendered them

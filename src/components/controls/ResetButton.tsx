@@ -26,7 +26,9 @@ export const ResetButton = ({ ...props }: ButtonProps) => {
         setOpen(false);
         db.formState
             .delete(tab_name)
-            .then(() => db.chatLogs.where({ tab: tab_name, id: 'main' }).delete())
+            // Every section of this tab's chat: RESET means nothing of the
+            // current dialog is left, whichever of them it was typed into.
+            .then(() => db.chatLogs.where({ tab: tab_name }).delete())
             .finally(() => {
                 reset();
                 setDefaults();

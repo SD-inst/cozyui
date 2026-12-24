@@ -90,8 +90,22 @@ export interface UploadAlias {
 
 export interface ChatLog {
     tab: string;
+    // The chat section the dialog belongs to (`generation` | `editing`); each
+    // section of a tab keeps its own conversation.
     id: string;
     messages: string; // serialized JSON
+}
+
+// One dialog archived out of a chat. `preview` is what the history menu lists —
+// the opening of the dialog — kept on the row so the menu never has to parse a
+// conversation (whose media parts run to megabytes) just to draw a line.
+export interface ChatHistory {
+    id?: number;
+    tab: string;
+    mode: string;
+    preview: string;
+    messages: string; // serialized JSON
+    timestamp: number;
 }
 
 export interface Preset {
@@ -161,6 +175,7 @@ export const db = new Dexie('task_results') as Dexie & {
     uploads: Table<Uploads, string>;
     uploadAliases: Table<UploadAlias, string>;
     chatLogs: Table<ChatLog, string>;
+    chatHistory: Table<ChatHistory, number>;
     presets: Table<Preset, string>;
     presetFiles: Table<PresetFile, string>;
     sessions: Table<Session, string>;
@@ -265,6 +280,30 @@ db.version(15).stores({ uploads: '&id, filename, lastUsedAt, hash, size' });
 // The user's own tags. `*index` is what the completion searches; the editor
 // lists tags by name, so `updatedAt` is carried on the record but not indexed.
 db.version(16).stores({ customTags: '&name, *index' });
+
+// Archived chat dialogs, one list per tab and chat section. The compound index
+// is the whole access pattern: the menu reads one section's dialogs newest
+// first, and the trim that keeps the list at the configured length walks the
+// same range from the other end.
+//
+// A chat log written before chats were split by section held the one dialog a
+// tab had, which is the generation one. It is moved rather than renamed:
+// rewriting a primary key in place is not something IndexedDB offers.
+db.version(17)
+    .stores({ chatHistory: '++id, [tab+mode+timestamp]' })
+    .upgrade(async (tx) => {
+        const logs: ChatLog[] = await tx.table('chatLogs').toArray();
+        const legacy = logs.filter((log) => log.id === 'main');
+        if (!legacy.length) {
+            return;
+        }
+        await tx
+            .table('chatLogs')
+            .bulkAdd(legacy.map((log) => ({ ...log, id: 'generation' })));
+        await tx
+            .table('chatLogs')
+            .bulkDelete(legacy.map((log) => [log.tab, log.id]));
+    });
 
 const indexPrompt = (obj: TaskResult) => {
     if (!obj.params) {

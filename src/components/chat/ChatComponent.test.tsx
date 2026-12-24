@@ -9,26 +9,45 @@ import { ChatComponent } from './ChatComponent';
 import { config } from '../../redux/config';
 import { setTab, tab } from '../../redux/tab';
 import { settings } from '../../hooks/settings';
+import {
+    archiveSection,
+    listChatHistory,
+} from '../../hooks/useChatHistory';
 import { buildTagIndex } from '../../utils/tagIndex';
 import { db } from '../history/db';
-
-const sendMessage = vi.fn();
+import { TabContext, TabContextValueType } from '../contexts/TabContext';
+import type { OpenAIMessage } from '../../hooks/useOpenAIChat';
 
 // The chat hook owns the network and the per-tab IndexedDB log; what is under
-// test here is only the wiring of the input field.
+// test here is the wiring around it — which section it is asked for, and what
+// the buttons above the input do to the dialog it holds.
+const chatMock = {
+    id: '',
+    messages: [] as OpenAIMessage[],
+    sendMessage: vi.fn(),
+    reset: vi.fn(),
+    resetTo: vi.fn(),
+    load: vi.fn(),
+    abort: vi.fn(),
+};
+
 vi.mock('../../hooks/useOpenAIChat', () => ({
-    useOpenAIChat: () => ({
-        messages: [],
-        error: null,
-        sendMessage,
-        reset: () => {},
-        resetTo: () => {},
-        abort: () => {},
-        isComplete: false,
-        isGenerating: false,
-        isThinking: false,
-        isConnecting: false,
-    }),
+    useOpenAIChat: ({ id }: { id: string }) => {
+        chatMock.id = id;
+        return {
+            messages: chatMock.messages,
+            error: null,
+            sendMessage: chatMock.sendMessage,
+            reset: chatMock.reset,
+            resetTo: chatMock.resetTo,
+            load: chatMock.load,
+            abort: chatMock.abort,
+            isComplete: false,
+            isGenerating: false,
+            isThinking: false,
+            isConnecting: false,
+        };
+    },
 }));
 
 vi.mock('../../hooks/useLLMConfig', () => ({
@@ -43,20 +62,48 @@ vi.mock('../../hooks/useApiURL', () => ({
     useApiURL: () => 'http://comfy.test',
 }));
 
+const TAB = 'SD';
+
 // The chat reads the tab form through useFormContext, and the tab it belongs to
 // through Redux — the latter decides whether the user's own tags are expanded
-// in this chat at all.
-const Harness = ({ currentTab = '' }: { currentTab?: string }) => {
+// in this chat at all, the former is whose dialogs the history is filed under.
+const Harness = ({
+    currentTab = '',
+    promptValue = '',
+    withTransform = false,
+}: {
+    currentTab?: string;
+    promptValue?: unknown;
+    /** A tab whose first message states what the prompt is written for. */
+    withTransform?: boolean;
+}) => {
     const store = configureStore({ reducer: { config, tab } });
     if (currentTab) {
         store.dispatch(setTab(currentTab));
     }
-    const form = useForm({ defaultValues: { prompt: '' } });
+    const form = useForm({ defaultValues: { prompt: promptValue } });
+    const ctx: TabContextValueType = {
+        tab_name: TAB,
+        api: TAB,
+        handlers: {},
+        setValue: () => {},
+        handleCtrlEnter: () => {},
+    };
     return (
         <Provider store={store}>
-            <FormProvider {...form}>
-                <ChatComponent promptFieldName='prompt' />
-            </FormProvider>
+            <TabContext.Provider value={ctx}>
+                <FormProvider {...form}>
+                    <ChatComponent
+                        promptFieldName='prompt'
+                        transformFirstMessage={
+                            withTransform
+                                ? (text: string) =>
+                                      `length=85\naspect=16:9\ndescription=${text}`
+                                : undefined
+                        }
+                    />
+                </FormProvider>
+            </TabContext.Provider>
         </Provider>
     );
 };
@@ -76,10 +123,31 @@ const typeInto = (area: HTMLTextAreaElement, text: string) => {
     fireEvent.change(area, { target: { value: text } });
 };
 
-const openChat = (currentTab?: string): HTMLTextAreaElement => {
-    render(<Harness currentTab={currentTab} />);
+const openChat = (currentTab?: string): HTMLTextAreaElement =>
+    renderChat({ currentTab }).area;
+
+/**
+ * Opens the chat and hands back the input plus a `refresh` that re-renders it.
+ * The dialog on screen comes from the mocked hook, so a test that wants the
+ * chat to hold something sets it and refreshes — the way a finished generation
+ * would.
+ */
+const renderChat = (
+    opts: {
+        currentTab?: string;
+        promptValue?: unknown;
+        withTransform?: boolean;
+    } = {},
+) => {
+    const harness = <Harness {...opts} />;
+    const utils = render(harness);
     fireEvent.click(screen.getByText('Chat'));
-    return screen.getByRole('textbox') as HTMLTextAreaElement;
+    const area = screen.getByRole('textbox') as HTMLTextAreaElement;
+    return {
+        ...utils,
+        area,
+        refresh: () => utils.rerender(harness),
+    };
 };
 
 // A throw inside a React event handler never reaches `fireEvent` — React
@@ -95,9 +163,15 @@ const captureWindowErrors = () => {
     };
 };
 
+const dialog = (text: string): OpenAIMessage[] => [
+    { role: 'user', content: text },
+    { role: 'assistant', content: `answer about ${text}` },
+];
+
 describe('ChatComponent input keys', () => {
     beforeEach(() => {
-        sendMessage.mockReset();
+        chatMock.sendMessage.mockReset();
+        chatMock.messages = [];
     });
 
     it('sends on Enter and clears the field', async () => {
@@ -109,7 +183,7 @@ describe('ChatComponent input keys', () => {
         expect(fireEvent.keyDown(area, { key: 'Enter' })).toBe(false);
 
         await waitFor(() =>
-            expect(sendMessage).toHaveBeenCalledWith(
+            expect(chatMock.sendMessage).toHaveBeenCalledWith(
                 'a cat',
                 undefined,
                 undefined,
@@ -133,7 +207,7 @@ describe('ChatComponent input keys', () => {
             true,
         );
         expect(uncaught()).toEqual([]);
-        expect(sendMessage).not.toHaveBeenCalled();
+        expect(chatMock.sendMessage).not.toHaveBeenCalled();
         expect(area.value).toBe('one two');
     });
 
@@ -144,13 +218,13 @@ describe('ChatComponent input keys', () => {
         expect(
             fireEvent.keyDown(area, { key: 'Enter', ctrlKey: true }),
         ).toBe(true);
-        expect(sendMessage).not.toHaveBeenCalled();
+        expect(chatMock.sendMessage).not.toHaveBeenCalled();
     });
 });
 
 describe('ChatComponent custom tags', () => {
     beforeEach(async () => {
-        sendMessage.mockReset();
+        chatMock.sendMessage.mockReset();
         await db.customTags.clear();
         await db.settings.delete(settings.custom_tags_chat_tabs);
         await db.customTags.put({
@@ -183,10 +257,8 @@ describe('ChatComponent custom tags', () => {
         // Enter belongs to the highlighted tag: the half-typed sentence must not
         // go out, and the shortcut is replaced by the phrase it stands for.
         fireEvent.keyDown(area, { key: 'Enter' });
-        await waitFor(() =>
-            expect(area.value).toBe('single static shot'),
-        );
-        expect(sendMessage).not.toHaveBeenCalled();
+        await waitFor(() => expect(area.value).toBe('single static shot'));
+        expect(chatMock.sendMessage).not.toHaveBeenCalled();
     });
 
     it('sends normally on a tab where the user’s own tags are not enabled', async () => {
@@ -202,7 +274,191 @@ describe('ChatComponent custom tags', () => {
             await new Promise((r) => setTimeout(r, 50));
         });
         fireEvent.keyDown(area, { key: 'Enter' });
-        await waitFor(() => expect(sendMessage).toHaveBeenCalled());
+        await waitFor(() => expect(chatMock.sendMessage).toHaveBeenCalled());
         expect(area.value).toBe('');
+    });
+});
+
+describe('ChatComponent sections', () => {
+    beforeEach(() => {
+        chatMock.sendMessage.mockReset();
+        chatMock.reset.mockReset();
+        chatMock.load.mockReset();
+        chatMock.messages = [];
+        db.chatHistory.clear();
+    });
+
+    it('gives each section its own dialog', () => {
+        renderChat();
+
+        // The dialog on screen is the generation one, and its hook is the one
+        // addressed by that section's name — which is also the name its stored
+        // log and its history are kept under.
+        expect(chatMock.id).toBe('generation');
+
+        fireEvent.click(screen.getByText('Editing'));
+
+        // A different conversation, not this one rewritten: a different hook,
+        // and the generation dialog is left where it is in the log.
+        expect(chatMock.id).toBe('editing');
+    });
+
+    it('hands the editing section the prompt the user can see', async () => {
+        // `DoublePromptInput` keeps its text next to the toggle that
+        // duplicates it, so on those tabs the prompt field is an object. The
+        // editing message asks for the prompt, not for the control's state.
+        renderChat({ promptValue: { text: 'a cat in the rain', duplicate: true } });
+        fireEvent.click(screen.getByText('Editing'));
+        const area = screen.getByRole('textbox') as HTMLTextAreaElement;
+
+        fireEvent.change(area, { target: { value: 'warmer light' } });
+        fireEvent.keyDown(area, { key: 'Enter' });
+
+        await waitFor(() =>
+            expect(chatMock.sendMessage).toHaveBeenCalledWith(
+                '// instruction\nwarmer light\n// prompt\na cat in the rain',
+                undefined,
+                undefined,
+            ),
+        );
+    });
+
+    it('carries what the prompt was written for into the editing dialog', async () => {
+        // The canvas, the duration and the reference labels are what a caption
+        // is composed for. An editing instruction that cannot see them edits
+        // blind — "make it vertical" is a guess, and the `Picture N` labels no
+        // longer name the pictures the message carries.
+        renderChat({
+            promptValue: 'a cat on a windowsill',
+            withTransform: true,
+        });
+        fireEvent.click(screen.getByText('Editing'));
+        const area = screen.getByRole('textbox') as HTMLTextAreaElement;
+
+        fireEvent.change(area, { target: { value: 'make it vertical' } });
+        fireEvent.keyDown(area, { key: 'Enter' });
+
+        await waitFor(() =>
+            expect(chatMock.sendMessage).toHaveBeenCalledWith(
+                [
+                    '// instruction',
+                    'make it vertical',
+                    // The very message the current prompt came from, so the
+                    // model edits for the state it is now written for.
+                    '// current',
+                    'length=85',
+                    'aspect=16:9',
+                    'description=a cat on a windowsill',
+                ].join('\n'),
+                undefined,
+                undefined,
+            ),
+        );
+    });
+
+    it('leaves the generation message the tab built as it is', async () => {
+        renderChat({ withTransform: true });
+        const area = screen.getByRole('textbox') as HTMLTextAreaElement;
+
+        fireEvent.change(area, { target: { value: 'a cat' } });
+        fireEvent.keyDown(area, { key: 'Enter' });
+
+        await waitFor(() =>
+            expect(chatMock.sendMessage).toHaveBeenCalledWith(
+                'length=85\naspect=16:9\ndescription=a cat',
+                undefined,
+                undefined,
+            ),
+        );
+    });
+
+    it('offers no way to start over that is not editing the first message', () => {
+        chatMock.messages = dialog('a cat');
+        renderChat().refresh();
+
+        // "New chat" and "Refine" both threw a dialog away to start another
+        // one. Editing the first message does the same and keeps the text of
+        // the ones before it, so it is the only one of the three worth a
+        // button.
+        expect(screen.queryByText('New Chat')).not.toBeInTheDocument();
+        expect(screen.queryByText('Refine')).not.toBeInTheDocument();
+        expect(screen.getByText('Clear')).toBeInTheDocument();
+    });
+});
+
+describe('ChatComponent history', () => {
+    beforeEach(async () => {
+        chatMock.reset.mockReset();
+        chatMock.load.mockReset();
+        chatMock.messages = [];
+        await db.chatHistory.clear();
+    });
+
+    it('files the dialog away when the chat is cleared', async () => {
+        chatMock.messages = dialog('a cat in the rain');
+        const { refresh } = renderChat();
+        refresh();
+
+        fireEvent.click(screen.getByText('Clear'));
+
+        await waitFor(async () =>
+            expect(
+                (await listChatHistory(TAB, 'generation', 10)).map(
+                    (item) => item.preview,
+                ),
+            ).toEqual(['a cat in the rain']),
+        );
+        await waitFor(() => expect(chatMock.reset).toHaveBeenCalled());
+    });
+
+    it('files nothing when there is no dialog to file', async () => {
+        const { refresh } = renderChat();
+        refresh();
+
+        // An empty entry would cost a real dialog its place in a list the user
+        // keeps short on purpose — so there is nothing to click.
+        expect(screen.queryByText('Clear')).not.toBeInTheDocument();
+        await waitFor(() => expect(db.chatHistory.count()).resolves.toBe(0));
+    });
+
+    it('puts the dialog on screen into the history when another is taken out', async () => {
+        await archiveSection(TAB, 'editing', dialog('an old one'), 'an old one', 10);
+        chatMock.messages = dialog('the one in the way');
+        const { refresh } = renderChat();
+        refresh();
+        fireEvent.click(screen.getByText('Editing'));
+        refresh();
+
+        fireEvent.click(screen.getByText('History'));
+        await waitFor(() => expect(screen.getByText('an old one')).toBeInTheDocument());
+        fireEvent.click(screen.getByText('an old one'));
+
+        // Nothing is lost by the swap: what was on screen went into the list in
+        // place of what came out of it.
+        await waitFor(() =>
+            expect(chatMock.load).toHaveBeenCalledWith(dialog('an old one')),
+        );
+        expect(chatMock.load).toHaveBeenCalledWith(dialog('an old one'));
+        expect(
+            (await listChatHistory(TAB, 'editing', 10)).map((i) => i.preview),
+        ).toEqual(['the one in the way']);
+    });
+
+    it('asks before throwing a stored dialog away', async () => {
+        await archiveSection(TAB, 'generation', dialog('doomed'), 'doomed', 10);
+        renderChat();
+
+        fireEvent.click(screen.getByText('History'));
+        await waitFor(() => expect(screen.getByText('doomed')).toBeInTheDocument());
+        fireEvent.click(screen.getByLabelText('Delete dialog'));
+
+        // Asked, not done: the row is still there until the answer is yes.
+        await waitFor(() =>
+            expect(screen.getByText('Delete this dialog?')).toBeInTheDocument(),
+        );
+        expect(await db.chatHistory.count()).toBe(1);
+
+        fireEvent.click(screen.getByText('OK'));
+        await waitFor(() => expect(db.chatHistory.count()).resolves.toBe(0));
     });
 });

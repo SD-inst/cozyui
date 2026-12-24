@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback } from 'react';
 import { useWatch } from 'react-hook-form';
 import { ChatComponent } from '../../chat/ChatComponent';
 import { AbcCoverInput } from '../../controls/AbcCoverInput';
@@ -16,7 +16,6 @@ import { TextInput } from '../../controls/TextInput';
 import { ToggleInput } from '../../controls/ToggleInput';
 import { WFTab } from '../../WFTab';
 import { useStructuredPromptReceiver } from '../../../hooks/useStructuredPromptReceiver';
-import { useTranslate } from '../../../i18n/I18nContext';
 import {
     buildStructuredPrompt,
     parseStructuredPrompt,
@@ -85,7 +84,6 @@ We were never really done
 [Outro - Drums Drop Out, Synth Tail]`;
 
 const Content = () => {
-    const tr = useTranslate();
     const caption = useWatch({ name: 'caption' });
     const lyrics = useWatch({ name: 'lyrics' });
     const duration = useWatch({ name: 'length' });
@@ -123,26 +121,6 @@ const Content = () => {
         [],
     );
 
-    const modes = useMemo(
-        () => [
-            {
-                id: 'generation',
-                label: tr('controls.chat_mode_generation'),
-                systemPrompt: aceMusicFlashGenerationPrompt,
-                transformFirstMessage: generationTransform,
-                extractText: extractInstruction,
-            },
-            {
-                id: 'editing',
-                label: tr('controls.chat_mode_editing'),
-                systemPrompt: aceMusicFlashEditingPrompt,
-                transformFirstMessage: editingTransform,
-                extractText: extractInstruction,
-            },
-        ],
-        [tr, generationTransform, editingTransform, extractInstruction],
-    );
-
     useStructuredPromptReceiver(aceMusicFlashChatSections);
 
     return (
@@ -166,9 +144,14 @@ const Content = () => {
                     sx={{ mb: 2 }}
                 />
                 <ChatComponent
-                    modes={modes}
-                    defaultMode='generation'
-                    promptFieldName='prompt'
+                    systemPrompt={aceMusicFlashGenerationPrompt}
+                    transformFirstMessage={generationTransform}
+                    extractText={extractInstruction}
+                    editing={{
+                        systemPrompt: aceMusicFlashEditingPrompt,
+                        transformFirstMessage: editingTransform,
+                        extractText: extractInstruction,
+                    }}
                 />
                 <LengthInput
                     min={30}

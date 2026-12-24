@@ -9,7 +9,6 @@ import {
     CardHeader,
     Typography,
 } from '@mui/material';
-import { RefObject } from 'react';
 import { useTranslate } from '../../i18n/I18nContext';
 
 export interface ImagePart {
@@ -35,14 +34,12 @@ interface ChatMessageProps {
     onRegenerate?: () => void;
     onEdit?: () => void;
     isComplete?: boolean;
-    msgRef?: RefObject<HTMLElement>;
 }
 
 export const ChatMessage = ({
     role,
     content,
     onSendToPrompt,
-    msgRef,
     onRegenerate,
     onEdit,
 }: ChatMessageProps) => {
@@ -74,7 +71,6 @@ export const ChatMessage = ({
             }}
         >
             <CardHeader
-                ref={msgRef}
                 avatar={
                     role === 'assistant' ? (
                         <Avatar

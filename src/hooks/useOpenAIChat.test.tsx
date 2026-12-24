@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useOpenAIChat } from './useOpenAIChat';
 
@@ -45,6 +45,18 @@ vi.mock('../redux/hooks', () => ({
 // array; a test sets it to stand in for a chat restored from an older build.
 let storedChat: string | null = null;
 
+// `vi.hoisted` because the mock factory runs while the imports of this file are
+// still being resolved — a plain module-scope `const` would still be in its
+// temporal dead zone by then.
+/** What the hook writes to the per-tab log. */
+type chatLogWrite = { tab: string; id: string; messages: string };
+
+const { chatLogPut } = vi.hoisted(() => ({
+    chatLogPut: vi.fn<(log: chatLogWrite) => Promise<void>>(() =>
+        Promise.resolve(),
+    ),
+}));
+
 vi.mock('../components/history/db', () => ({
     db: {
         chatLogs: {
@@ -55,7 +67,7 @@ vi.mock('../components/history/db', () => ({
                         storedChat ? { messages: storedChat } : null,
                     ),
             }),
-            put: () => Promise.resolve(),
+            put: chatLogPut,
         },
     },
 }));
@@ -85,6 +97,14 @@ const Harness = ({
             </button>
             <button data-testid="reset" onClick={() => chat.reset()}>
                 reset
+            </button>
+            <button
+                data-testid="load"
+                onClick={() =>
+                    chat.load([{ role: 'user', content: 'from the archive' }])
+                }
+            >
+                load
             </button>
         </div>
     );
@@ -259,6 +279,28 @@ describe('useOpenAIChat state machine', () => {
         expect(screen.getByTestId('msgCount')).toHaveTextContent('2');
         expect(screen.getByTestId('isGenerating')).toHaveTextContent('false');
         expect(fetchMock).toHaveBeenCalled();
+    });
+
+    // The chat history hands a dialog back to the chat; nothing else would
+    // make it survive a reload, because the log is what the next mount reads.
+    it('writes a loaded dialog to the log', async () => {
+        render(<Harness />);
+
+        fireEvent.click(screen.getByTestId('load'));
+        await waitFor(() =>
+            expect(screen.getByTestId('msgCount')).toHaveTextContent('1'),
+        );
+        expect(screen.getByTestId('isComplete')).toHaveTextContent('true');
+
+        await waitFor(() => expect(chatLogPut).toHaveBeenCalled());
+        const written = chatLogPut.mock.lastCall?.[0];
+        if (!written) {
+            throw new Error('the loaded dialog never reached the log');
+        }
+        expect(written.id).toBe('main');
+        expect(JSON.parse(written.messages)).toEqual([
+            { role: 'user', content: 'from the archive' },
+        ]);
     });
 
     it('sets error state when fetch fails', async () => {

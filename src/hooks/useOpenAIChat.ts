@@ -60,6 +60,12 @@ export interface UseOpenAIChatReturn {
     abort: () => void;
     reset: () => void;
     resetTo: (upToIndex: number) => void;
+    /**
+     * Put a dialog read from somewhere else (the chat history) into the chat,
+     * as the current one. It is written to the per-tab log by the same effect
+     * that saves a finished generation, so a reload finds it back.
+     */
+    load: (messages: OpenAIMessage[]) => void;
 }
 
 export function useOpenAIChat({
@@ -94,6 +100,12 @@ export function useOpenAIChat({
 
     const resetTo = useCallback((upToIndex: number) => {
         setMessagesState((prev) => prev.slice(0, upToIndex));
+        setIsComplete(true);
+        setError(null);
+    }, []);
+
+    const load = useCallback((loaded: OpenAIMessage[]) => {
+        setMessagesState(loaded);
         setIsComplete(true);
         setError(null);
     }, []);
@@ -349,5 +361,6 @@ export function useOpenAIChat({
         abort,
         reset,
         resetTo,
+        load,
     };
 }

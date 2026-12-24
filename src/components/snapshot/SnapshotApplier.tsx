@@ -161,13 +161,11 @@ const SnapshotApplier = ({ formInitialized }: { formInitialized: boolean }) => {
                 // Restore the session's chat: write it back, or clear it when the
                 // saved session had none. The nonce makes the chat re-read the
                 // record (it is the single source of truth).
-                await db.chatLogs
-                    .where({ tab: tab_name, id: 'main' })
-                    .delete();
+                await db.chatLogs.where({ tab: tab_name }).delete();
                 if (record.chat) {
                     await db.chatLogs.put({
                         tab: tab_name,
-                        id: 'main',
+                        id: 'generation',
                         messages: record.chat,
                     });
                 }

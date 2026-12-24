@@ -400,13 +400,15 @@ const translation = {
         chat_avatar_user: 'User',
         chat_avatar_assistant: 'Assistant',
         chat_interrupt: 'Interrupt',
-        chat_new_chat: 'New Chat',
-        chat_refine: 'Refine',
         chat_clear: 'Clear',
         chat_edit: 'Edit',
-        chat_refine_confirm: 'Refine prompt',
-        chat_refine_confirm_content:
-            'The current chat will be cleared and the current prompt will be loaded into the chat input for refinement.',
+        chat_history: 'History',
+        chat_history_empty: 'No dialogs saved yet',
+        chat_history_untitled: 'Dialog without text',
+        chat_history_delete: 'Delete dialog',
+        chat_history_delete_title: 'Delete this dialog?',
+        chat_history_delete_confirm:
+            'The dialog is gone for good — it is not the one on screen.',
         chat_placeholder_right: 'Chat with AI for prompt suggestions',
         chat_mode: 'Chat mode',
         chat_mode_generation: 'Generation',
@@ -477,6 +479,9 @@ const translation = {
         custom_tags_chat_tabs: 'Custom tags in chat on tabs',
         activation_tags_enabled_tabs: 'Activation tags enabled on tabs',
         chat_stream: 'Chat stream',
+        chat_history_limit: 'Dialogs in chat history',
+        chat_history_limit_hint:
+            'How many dialogs each chat section of each tab keeps when you clear it. Zero keeps nothing.',
         letterbox_crop:
             'Letterbox ref-mod crops (allow black bars on one axis)',
         llm_url: 'LLM URL',

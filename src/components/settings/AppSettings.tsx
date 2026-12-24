@@ -116,6 +116,25 @@ export const AppSettings = () => {
                     alignItems='center'
                     flexWrap='wrap'
                 >
+                    {/* Clearing a chat keeps the dialog it held, and how far
+                        back that reaches is the user's call — every tab and
+                        every chat section keeps that many, so the number is
+                        deliberately small. Zero keeps nothing. */}
+                    <SettingNumber
+                        name={settings.chat_history_limit}
+                        defaultValue={10}
+                        min={0}
+                        step={1}
+                        helperText={tr('settings.chat_history_limit_hint')}
+                    />
+                </Box>
+                <Box
+                    mb={1}
+                    display='flex'
+                    gap={2}
+                    alignItems='center'
+                    flexWrap='wrap'
+                >
                     <SettingMultichoice
                         values={workflowTabs}
                         name={settings.activation_tags_enabled_tabs}
