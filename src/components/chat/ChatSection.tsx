@@ -10,6 +10,7 @@ import { FormProvider, useForm, useFormContext } from 'react-hook-form';
 
 import { settings } from '../../hooks/settings';
 import { useChatHistory, ChatHistoryItem } from '../../hooks/useChatHistory';
+import { useChatDraft } from '../../hooks/useChatState';
 import { useCurrentTab } from '../../hooks/useCurrentTab';
 import { useMultiSetting } from '../../hooks/useSetting';
 import {
@@ -22,6 +23,7 @@ import { useTagCompletion } from '../../hooks/useTagCompletion';
 import { useTranslate } from '../../i18n/I18nContext';
 import { lazyPromptType } from '../../utils/lazyPrompt';
 import { WorkflowTabsContext } from '../contexts/WorkflowTabsContext';
+import { useTabName } from '../contexts/TabContext';
 import { TagSuggestion } from '../controls/TagSuggestion';
 import { BouncingTextIndicator } from './BouncingTextIndicator';
 import { ChatHistoryMenu } from './ChatHistoryMenu';
@@ -87,6 +89,7 @@ export const ChatSection = ({
         },
     });
     const input = form.watch('input');
+    const tab_name = useTabName();
     const messagesBoxRef = useRef<HTMLDivElement>(null);
     const lastMsgCount = useRef(0);
     const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -106,6 +109,14 @@ export const ChatSection = ({
     } = useOpenAIChat({ systemPrompt: section.systemPrompt, id: mode });
 
     const history = useChatHistory(mode);
+
+    // The question typed but not sent belongs to this section and outlives it:
+    // the chat unmounts on a tab switch and on a switch to the other section.
+    const restoreDraft = useCallback(
+        (text: string) => form.setValue('input', text),
+        [form],
+    );
+    useChatDraft({ tab: tab_name, mode, text: input, restore: restoreDraft });
 
     // The chat is written in ordinary sentences, so the danbooru list is noise
     // here — what belongs in it are the constructions of the user's own, typed

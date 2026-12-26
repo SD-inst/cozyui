@@ -108,6 +108,22 @@ export interface ChatHistory {
     timestamp: number;
 }
 
+// The question typed into a chat section but not sent yet. The chat unmounts
+// when another tab is selected or the other section is picked, and retyping a
+// long question is not what that switch is meant to cost the user.
+export interface ChatDraft {
+    tab: string;
+    // The chat section the text belongs to (`generation` | `editing`).
+    id: string;
+    text: string;
+}
+
+// Which chat section a tab was last left in.
+export interface ChatSectionState {
+    tab: string;
+    mode: string;
+}
+
 export interface Preset {
     id: string;
     name: string;
@@ -176,6 +192,8 @@ export const db = new Dexie('task_results') as Dexie & {
     uploadAliases: Table<UploadAlias, string>;
     chatLogs: Table<ChatLog, string>;
     chatHistory: Table<ChatHistory, number>;
+    chatDrafts: Table<ChatDraft, string>;
+    chatSections: Table<ChatSectionState, string>;
     presets: Table<Preset, string>;
     presetFiles: Table<PresetFile, string>;
     sessions: Table<Session, string>;
@@ -304,6 +322,16 @@ db.version(17)
             .table('chatLogs')
             .bulkDelete(legacy.map((log) => [log.tab, log.id]));
     });
+
+// What a chat looks like beyond its conversation: the question typed but not
+// sent, and the section the user was in. Both are per-tab UI state, but they
+// are stored rather than kept in a component because the chat is unmounted on
+// every tab switch — `GridLeft` renders nothing for an inactive tab — and the
+// reason to switch is usually a quick look elsewhere.
+db.version(18).stores({
+    chatDrafts: '&[tab+id]',
+    chatSections: '&tab',
+});
 
 const indexPrompt = (obj: TaskResult) => {
     if (!obj.params) {

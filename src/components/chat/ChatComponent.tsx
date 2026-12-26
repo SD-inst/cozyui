@@ -13,6 +13,7 @@ import { useFormContext } from 'react-hook-form';
 
 import { useImageURLs, useModThumbURLs } from '../../hooks/useImageURL';
 import { useLLMConfig } from '../../hooks/useLLMConfig';
+import { useChatSection } from '../../hooks/useChatState';
 import { MediaRef } from '../../hooks/useOpenAIChat';
 import { useRefModMeta } from '../../hooks/useRefMods';
 import { useTranslate } from '../../i18n/I18nContext';
@@ -26,6 +27,7 @@ import { promptTextOf } from '../../utils/promptField';
 import { ext } from '../controls/fileExts';
 import { UploadType } from '../controls/UploadType';
 import { ChatSection, chatSectionType } from './ChatSection';
+import { useTabName } from '../contexts/TabContext';
 
 const isVideo = (filename?: string): boolean => {
     if (!filename) return false;
@@ -132,8 +134,11 @@ export const ChatComponent = ({
     const tr = useTranslate();
     const llmConfig = useLLMConfig();
     const { watch, getValues } = useFormContext();
+    const tab_name = useTabName();
     const [isExpanded, setIsExpanded] = useState(false);
-    const [mode, setMode] = useState<chatModeId>('generation');
+    // Remembered rather than kept here: switching to another tab unmounts the
+    // whole controls column, and the user comes back to the dialog they left.
+    const [mode, setMode] = useChatSection<chatModeId>(tab_name, 'generation');
 
     const allMediaFields = mediaFields ?? [];
     const mediaNames = allMediaFields.map((f) => f.name);

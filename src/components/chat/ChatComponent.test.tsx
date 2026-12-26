@@ -15,6 +15,7 @@ import {
 } from '../../hooks/useChatHistory';
 import { buildTagIndex } from '../../utils/tagIndex';
 import { db } from '../history/db';
+import { readChatDraft } from '../../hooks/useChatState';
 import { TabContext, TabContextValueType } from '../contexts/TabContext';
 import type { OpenAIMessage } from '../../hooks/useOpenAIChat';
 
@@ -167,6 +168,15 @@ const dialog = (text: string): OpenAIMessage[] => [
     { role: 'user', content: text },
     { role: 'assistant', content: `answer about ${text}` },
 ];
+
+// A chat keeps its dialog, its unsent question and the section it was left in
+// under the tab's name; every test starts from a chat none of that touched.
+beforeEach(async () => {
+    await db.chatLogs.clear();
+    await db.chatHistory.clear();
+    await db.chatDrafts.clear();
+    await db.chatSections.clear();
+});
 
 describe('ChatComponent input keys', () => {
     beforeEach(() => {
@@ -460,5 +470,84 @@ describe('ChatComponent history', () => {
 
         fireEvent.click(screen.getByText('OK'));
         await waitFor(() => expect(db.chatHistory.count()).resolves.toBe(0));
+    });
+});
+
+describe('ChatComponent state that outlives it', () => {
+    beforeEach(() => {
+        chatMock.messages = [];
+        chatMock.id = '';
+    });
+
+    it('keeps the unsent question when the chat is remounted', async () => {
+        // The controls column of a tab is not rendered while another tab is
+        // selected, so switching away to check a value unmounts the chat — and
+        // a long question is not something the user should have to retype.
+        const { unmount } = renderChat();
+        fireEvent.change(screen.getByRole('textbox'), {
+            target: { value: 'a long question I do not want to retype' },
+        });
+
+        unmount();
+        renderChat();
+
+        await waitFor(() =>
+            expect(screen.getByRole('textbox')).toHaveValue(
+                'a long question I do not want to retype',
+            ),
+        );
+    });
+
+    it('keeps the question of each section to itself', async () => {
+        renderChat();
+        fireEvent.change(screen.getByRole('textbox'), {
+            target: { value: 'for the generation dialog' },
+        });
+
+        fireEvent.click(screen.getByText('Editing'));
+        // A different section, so a different — empty — pending question.
+        await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue(''));
+
+        fireEvent.click(screen.getByText('Generation'));
+        await waitFor(() =>
+            expect(screen.getByRole('textbox')).toHaveValue(
+                'for the generation dialog',
+            ),
+        );
+    });
+
+    it('comes back to the section the chat was left in', async () => {
+        const { unmount } = renderChat();
+        fireEvent.click(screen.getByText('Editing'));
+        await waitFor(() => expect(chatMock.id).toBe('editing'));
+
+        unmount();
+        renderChat();
+
+        // Otherwise the user returns to the generation dialog looking at the
+        // draft of the other one.
+        await waitFor(() => expect(chatMock.id).toBe('editing'));
+    });
+
+    it('forgets the question once it is sent', async () => {
+        const { unmount } = renderChat();
+        fireEvent.change(screen.getByRole('textbox'), {
+            target: { value: 'a cat' },
+        });
+        // Pending text is stored while the field settles — and sending it has
+        // to take it away again, or the question comes back after it was asked.
+        await waitFor(() =>
+            expect(readChatDraft(TAB, 'generation')).resolves.toBe('a cat'),
+        );
+
+        fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
+        await waitFor(() => expect(chatMock.sendMessage).toHaveBeenCalled());
+        await waitFor(() =>
+            expect(readChatDraft(TAB, 'generation')).resolves.toBe(''),
+        );
+
+        unmount();
+        renderChat();
+        await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue(''));
     });
 });
