@@ -29,6 +29,11 @@ import { useMiniMaxH3RefModHandler } from '../../../hooks/useMiniMaxH3RefModHand
 import { useMiniMaxH3FirstMessageTransform } from '../../../hooks/useMiniMaxH3FirstMessageTransform';
 import { useRegisterHandler } from '../../contexts/TabContext';
 import { ChatComponent } from '../../chat/ChatComponent';
+import {
+    h3ModsMediaField,
+    type h3AssetFieldsType,
+} from '../../chat/h3Assets';
+import { type mediaFieldType } from '../../chat/chatAssets';
 import { useWatch } from 'react-hook-form';
 
 const miniMaxH3T2VSystemPrompt = () =>
@@ -40,10 +45,20 @@ const miniMaxH3T2VImageSystemPrompt = () =>
         (m) => m.miniMaxH3T2VImageSystemPrompt,
     );
 
+// The chat's attachments, in the order it attaches them, and what each field
+// is to the run: one constant feeds both, so the labels the first message
+// writes can only name a file the model was given.
+const t2vChatFields: mediaFieldType[] = [h3ModsMediaField];
+const t2vChatAssets: h3AssetFieldsType = { mods: h3ModsMediaField.name };
+
 const Content = () => {
     const turboHandler = useMiniMaxH3TurboHandler();
     const pddHandler = useMiniMaxH3PDDHandler();
-    const transformFirstMessage = useMiniMaxH3FirstMessageTransform();
+    const transformFirstMessage = useMiniMaxH3FirstMessageTransform({
+        fields: t2vChatFields,
+        assets: t2vChatAssets,
+        aspectField: 'aspect_ratio',
+    });
     const length = useWatch({ name: 'length', defaultValue: 5 });
     const systemPrompt =
         length === 0 ? miniMaxH3T2VImageSystemPrompt : miniMaxH3T2VSystemPrompt;
@@ -60,15 +75,8 @@ const Content = () => {
                 <ChatComponent
                     systemPrompt={systemPrompt}
                     transformFirstMessage={transformFirstMessage}
-                    mediaFields={[
-                        {
-                            name: 'refmods',
-                            kind: 'image',
-                            itemField: 'id',
-                            idbMod: true,
-                        },
-                    ]}
-                    sx={{mt: 2}}
+                    mediaFields={t2vChatFields}
+                    sx={{ mt: 2 }}
                 />
                 <MiniMaxH3ResolutionSelector
                     name='aspect_ratio'

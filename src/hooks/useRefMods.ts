@@ -15,18 +15,6 @@ export const refModThumbStyle = (x: number, y: number): CSSProperties => ({
     objectPosition: `${x}% ${y}%`,
 });
 
-// A visual ref mod slot resolved for the chat: only the visual ones are
-// returned, in the order they were added. `index` is 1-based among the visual
-// ref mods (audio-only mods are dropped — their thumbnail exists for the user,
-// not the model). The tab adds its own offset to reach the absolute image
-// position. Only the position is exposed: the mod's name is personal info and
-// must never be sent to the chat, so the model describes the subject purely
-// from the attached image.
-export type ChatRefMod = {
-    index: number;
-    kind: 'image' | 'video';
-};
-
 // Returns a cache keyed by mod id (stable) instead of a position-based array.
 // A mod's meta (name/kind/crop) never changes, so only a change to the SET of
 // mods should re-fetch — not their order. Keying on the sorted set + a mod-id
@@ -68,48 +56,6 @@ export const useRefModMeta = (modIds: Array<string | undefined>) => {
 
     return modsById;
 };
-
-// Reads the `name` form field (an array of { id, strength, copies }) and
-// returns the visual ref mods with their 1-based index. Only the position is
-// exposed — the mod's name/description is never sent to the chat.
-export const useRefModsForChat = (name: string) => {
-    const entries = useWatch({
-        name,
-    }) as Array<{ id?: string; skip_chat?: boolean }> | undefined;
-    const modIds = (entries ?? []).map((e) =>
-        typeof e?.id === 'string' ? e.id : undefined,
-    );
-    const modsById = useRefModMeta(modIds);
-
-    const result: ChatRefMod[] = [];
-    let index = 0;
-    (entries ?? []).forEach((entry) => {
-        const id = typeof entry?.id === 'string' ? entry.id : undefined;
-        if (!id) return;
-        // Skipped-for-chat assets are dropped here too, so the 1-based index
-        // (used to build the `refmods=` line) stays aligned with the attached
-        // thumbnails, which ChatComponent filters the same way.
-        if (entry?.skip_chat) return;
-        const mod = modsById[id];
-        if (mod?.kind === 'audio') return;
-        index += 1;
-        result.push({
-            index,
-            kind: mod?.kind === 'image' ? 'image' : 'video',
-        });
-    });
-    return result;
-};
-
-// Builds the `refmods=` line for the first message: a comma-separated list of
-// the 1-based image positions of the visual ref mods (for example "1, 2").
-// No name or description — that is personal info and must stay out of the
-// chat. `offset` shifts the positions (0 when ref mods come first, or the
-// number of images attached before them).
-export const formatRefModsLine = (
-    refMods: ChatRefMod[],
-    offset = 0,
-): string => refMods.map((m) => offset + m.index).join(', ');
 
 // Bring a ref mod's safetensors back onto the server: reuse the stored name if
 // the file is still there, otherwise re-upload the local IndexedDB backup and

@@ -1,128 +1,158 @@
+import 'fake-indexeddb/auto';
 import { useEffect } from 'react';
-import { render } from '@testing-library/react';
 import { FormProvider, useForm } from 'react-hook-form';
+import { renderHook, waitFor } from '@testing-library/react';
+import { Provider } from 'react-redux';
 import { describe, expect, it } from 'vitest';
+import { store } from '../redux/store';
+import {
+    h3ModsMediaField,
+    type h3AssetFieldsType,
+} from '../components/chat/h3Assets';
+import { type mediaFieldType } from '../components/chat/chatAssets';
 import { useMiniMaxH3FirstMessageTransform } from './useMiniMaxH3FirstMessageTransform';
-import { useMiniMaxH3I2VFirstMessageTransform } from './useMiniMaxH3I2VFirstMessageTransform';
 
-const T2VInner = () => {
-    const transform = useMiniMaxH3FirstMessageTransform();
-    return <div data-testid="result">{transform('hello')}</div>;
+const fields: mediaFieldType[] = [
+    { name: 'ref_images', kind: 'image', itemField: 'image' },
+    { name: 'ref_videos', kind: 'video', itemField: 'video' },
+    { name: 'ref_audio', kind: 'audio', itemField: 'audio' },
+    h3ModsMediaField,
+];
+const assets: h3AssetFieldsType = {
+    mods: 'refmods',
+    images: 'ref_images',
+    videos: 'ref_videos',
+    audios: 'ref_audio',
 };
 
-const I2VInner = () => {
-    const transform = useMiniMaxH3I2VFirstMessageTransform();
-    return <div data-testid="result">{transform('hello')}</div>;
+/**
+ * The hook reads the provider's capabilities from the settings, which arrive a
+ * tick after the mount, so the assertions wait for them rather than pinning the
+ * first render.
+ */
+/**
+ * No control of the tab is mounted here, and an unregistered field is what
+ * `useWatch` answers with its own fallback rather than with the form's
+ * defaults. Writing the values is what a control would do.
+ */
+const FormHarness = ({
+    values,
+    children,
+}: {
+    values: Record<string, unknown>;
+    children: React.ReactNode;
+}) => {
+    const form = useForm();
+    useEffect(() => {
+        Object.entries(values).forEach(([name, value]) => {
+            form.setValue(name, value);
+        });
+    }, [form, values]);
+    return (
+        <Provider store={store}>
+            <FormProvider {...form}>{children}</FormProvider>
+        </Provider>
+    );
 };
 
-const renderT2V = (values: Record<string, any>) => {
-    const Inner = () => {
-        const form = useForm({ defaultValues: values });
-        useEffect(() => {
-            Object.entries(values).forEach(([k, v]) => {
-                form.setValue(k, v);
-            });
-        }, [form]);
-        return (
-            <FormProvider {...form}>
-                <T2VInner />
-            </FormProvider>
+const renderTransform = (
+    values: Record<string, unknown>,
+    options: Partial<Parameters<typeof useMiniMaxH3FirstMessageTransform>[0]> = {},
+) => {
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+        <FormHarness values={values}>{children}</FormHarness>
+    );
+    return renderHook(
+        () =>
+            useMiniMaxH3FirstMessageTransform({
+                fields,
+                assets,
+                aspectField: 'aspect_ratio',
+                ...options,
+            }),
+        { wrapper },
+    );
+};
+
+const firstMessage = async (
+    { result }: ReturnType<typeof renderTransform>,
+    text: string,
+): Promise<string> => {
+    let message = '';
+    await waitFor(() => {
+        message = result.current(text);
+        expect(message).toContain('description=' + text);
+    });
+    return message;
+};
+
+describe('useMiniMaxH3FirstMessageTransform', () => {
+    it('writes the length, the shape, and the label of every asset', async () => {
+        const message = await firstMessage(
+            renderTransform({
+                length: 5,
+                aspect_ratio: '16:9 (Widescreen)',
+                ref_images: [{ image: 'a.png' }, { image: 'b.png' }],
+                ref_videos: [{ video: 'v.mp4' }],
+            }),
+            'a dog',
         );
-    };
-    return render(<Inner />);
-};
-
-const renderI2V = (values: Record<string, any>) => {
-    const Inner = () => {
-        const form = useForm({ defaultValues: values });
-        useEffect(() => {
-            Object.entries(values).forEach(([k, v]) => {
-                form.setValue(k, v);
-            });
-        }, [form]);
-        return (
-            <FormProvider {...form}>
-                <I2VInner />
-            </FormProvider>
-        );
-    };
-    return render(<Inner />);
-};
-
-describe('useMiniMaxH3FirstMessageTransform (T2V)', () => {
-    it('prepends length and aspect before description', () => {
-        const { container } = renderT2V({
-            length: 5,
-            aspect_ratio: '16:9 (Widescreen)',
-        });
-        const text = container.querySelector('[data-testid="result"]')!.textContent;
-        expect(text).toBe('length=5\naspect=16:9\ndescription=hello');
-    });
-
-    it('omits the length line when length is 0', () => {
-        const { container } = renderT2V({
-            length: 0,
-            aspect_ratio: '1:1 (Square)',
-        });
-        const text = container.querySelector('[data-testid="result"]')!.textContent;
-        expect(text).toBe('aspect=1:1\ndescription=hello');
-    });
-
-    it('uses the aspect ratio prefix from the form value', () => {
-        const { container } = renderT2V({
-            length: 10,
-            aspect_ratio: '21:9 (Ultra Widescreen)',
-        });
-        const text = container.querySelector('[data-testid="result"]')!.textContent;
-        expect(text).toContain('aspect=21:9');
-    });
-});
-
-describe('useMiniMaxH3I2VFirstMessageTransform', () => {
-    it('includes first_image and last_image when both frames are set', () => {
-        const { container } = renderI2V({
-            length: 5,
-            aspect_ratio: '16:9 (Widescreen)',
-            first_frame: 'first.png',
-            last_frame: 'last.png',
-        });
-        const text = container.querySelector('[data-testid="result"]')!.textContent;
-        expect(text).toBe(
-            'length=5\naspect=16:9\nfirst_image=Picture 1\nlast_image=Picture 2\ndescription=hello',
-        );
-    });
-
-    it('uses Picture 1 for last_image when only last frame is set', () => {
-        const { container } = renderI2V({
-            length: 5,
-            aspect_ratio: '16:9 (Widescreen)',
-            first_frame: '',
-            last_frame: 'last.png',
-        });
-        const text = container.querySelector('[data-testid="result"]')!.textContent;
-        expect(text).toBe(
-            'length=5\naspect=16:9\nlast_image=Picture 1\ndescription=hello',
+        expect(message).toBe(
+            [
+                'length=5',
+                'aspect=16:9',
+                '// mapping:',
+                '// <Picture 1> = in image 1',
+                '// <Picture 2> = in image 2',
+                '// <Audio 1> = in the soundtrack of <Video 1>',
+                '// <Video 1> = not in this message',
+                'description=a dog',
+            ].join('\n'),
         );
     });
 
-    it('omits picture lines when no frames are set', () => {
-        const { container } = renderI2V({
-            length: 5,
-            aspect_ratio: '16:9 (Widescreen)',
-            first_frame: '',
-            last_frame: '',
-        });
-        const text = container.querySelector('[data-testid="result"]')!.textContent;
-        expect(text).toBe('length=5\naspect=16:9\ndescription=hello');
+    it('keeps the shape and drops the duration for a still image', async () => {
+        const message = await firstMessage(
+            renderTransform({
+                length: 0,
+                aspect_ratio: '1:1 (Square)',
+                ref_images: [{ image: 'a.png' }],
+            }),
+            'a dog',
+        );
+        expect(message).toBe(
+            [
+                'aspect=1:1',
+                '// mapping:',
+                '// <Picture 1> = in image 1',
+                'description=a dog',
+            ].join('\n'),
+        );
     });
 
-    it('omits the length line when length is 0', () => {
-        const { container } = renderI2V({
-            length: 0,
-            aspect_ratio: '16:9 (Widescreen)',
-            first_frame: 'first.png',
-        });
-        const text = container.querySelector('[data-testid="result"]')!.textContent;
-        expect(text).toBe('aspect=16:9\nfirst_image=Picture 1\ndescription=hello');
+    it('says nothing about a shape the run does not have', async () => {
+        const message = await firstMessage(
+            renderTransform(
+                { length: 10, ref_audio: [{ audio: 'voice.mp3' }] },
+                { aspectField: undefined, lengthDefault: 10 },
+            ),
+            'a song',
+        );
+        expect(message).toBe(
+            [
+                'length=10',
+                '// mapping:',
+                '// <Audio 1> = not in this message (audio file 1)',
+                'description=a song',
+            ].join('\n'),
+        );
+    });
+
+    it('writes no mapping when the task has no assets', async () => {
+        const message = await firstMessage(
+            renderTransform({ length: 5, aspect_ratio: '16:9 (Widescreen)' }),
+            'a dog',
+        );
+        expect(message).toBe('length=5\naspect=16:9\ndescription=a dog');
     });
 });

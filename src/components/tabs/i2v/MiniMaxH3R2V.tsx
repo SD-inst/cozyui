@@ -29,6 +29,11 @@ import { ModArrayInput } from '../../controls/ModArrayInput';
 import { useTranslate } from '../../../i18n/I18nContext';
 import { controlType } from '../../../redux/config';
 import { ChatComponent } from '../../chat/ChatComponent';
+import {
+    h3ModsMediaField,
+    type h3AssetFieldsType,
+} from '../../chat/h3Assets';
+import { type mediaFieldType } from '../../chat/chatAssets';
 import { useRegisterHandler } from '../../contexts/TabContext';
 import { LoraInput } from '../../controls/LoraInput';
 import { keyframeHandler } from '../../controls/MiniMaxH3KeyframeHandler';
@@ -70,6 +75,29 @@ import { VideoImageResult } from '../../controls/VideoImageResult';
 import { WFTab } from '../../WFTab';
 
 import { useFormContext } from 'react-hook-form';
+
+// The chat's attachments, in the order it attaches them, and what each field
+// is to the run: one constant feeds both, so the labels the first message
+// writes can only name a file the model was given.
+//
+// The order is the run's own presentation order — pictures, then videos, then
+// audio — so that in the common case the Nth image of the message really is
+// `<Picture N>` and a model that counts attachments counts correctly. A mod
+// comes last because it owns no label at all: it conditions the run through
+// latents, and putting its cover in front of the pictures only ever made every
+// picture number come out one too high.
+const r2vChatFields: mediaFieldType[] = [
+    { name: 'ref_images', kind: 'image', itemField: 'image' },
+    { name: 'ref_videos', kind: 'video', itemField: 'video' },
+    { name: 'ref_audio', kind: 'audio', itemField: 'audio' },
+    h3ModsMediaField,
+];
+const r2vChatAssets: h3AssetFieldsType = {
+    mods: h3ModsMediaField.name,
+    images: 'ref_images',
+    videos: 'ref_videos',
+    audios: 'ref_audio',
+};
 
 const miniMaxH3R2VSystemPrompt = () =>
     import('../../chat/prompts/minimaxH3R2V').then(
@@ -407,7 +435,11 @@ const ReferenceWiring = () => {
 const Content = () => {
     const turboHandler = useMiniMaxH3TurboHandler();
     const pddHandler = useMiniMaxH3PDDHandler();
-    const transformFirstMessage = useMiniMaxH3FirstMessageTransform();
+    const transformFirstMessage = useMiniMaxH3FirstMessageTransform({
+        fields: r2vChatFields,
+        assets: r2vChatAssets,
+        aspectField: 'aspect_ratio',
+    });
     const length = useWatch({ name: 'length', defaultValue: 5 });
     const customResolutionEnabled = useWatch({
         name: 'custom_resolution.enabled',
@@ -438,29 +470,7 @@ const Content = () => {
                 <TextInput name='prompt' multiline />
                 <ChatComponent
                     systemPrompt={systemPrompt}
-                    mediaFields={[
-                        {
-                            name: 'refmods',
-                            kind: 'image',
-                            itemField: 'id',
-                            idbMod: true,
-                        },
-                        {
-                            name: 'ref_images',
-                            kind: 'image',
-                            itemField: 'image',
-                        },
-                        {
-                            name: 'ref_videos',
-                            kind: 'video',
-                            itemField: 'video',
-                        },
-                        {
-                            name: 'ref_audio',
-                            kind: 'audio',
-                            itemField: 'audio',
-                        },
-                    ]}
+                    mediaFields={r2vChatFields}
                     transformFirstMessage={transformFirstMessage}
                 />
                 <MiniMaxH3CustomResolution />

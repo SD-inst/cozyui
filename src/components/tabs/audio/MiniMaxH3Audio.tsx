@@ -19,11 +19,16 @@ import { UploadType } from '../../controls/UploadType';
 
 import { Workflow } from '../../../api/graph';
 import { getFreeNodeId } from '../../../api/utils';
-import { useMiniMaxH3AudioFirstMessageTransform } from '../../../hooks/useMiniMaxH3AudioFirstMessageTransform';
+import { useMiniMaxH3FirstMessageTransform } from '../../../hooks/useMiniMaxH3FirstMessageTransform';
 import { useMiniMaxH3RefModHandler } from '../../../hooks/useMiniMaxH3RefModHandler';
 import { useTranslate } from '../../../i18n/I18nContext';
 import { controlType } from '../../../redux/config';
 import { ChatComponent } from '../../chat/ChatComponent';
+import {
+    h3ModsMediaField,
+    type h3AssetFieldsType,
+} from '../../chat/h3Assets';
+import { type mediaFieldType } from '../../chat/chatAssets';
 import { useRegisterHandler } from '../../contexts/TabContext';
 import { WFTab } from '../../WFTab';
 import { anchorLengthInfo } from '../../controls/MiniMaxH3LatentAnchor';
@@ -32,6 +37,20 @@ const miniMaxH3AudioSystemPrompt = () =>
     import('../../chat/prompts/minimaxH3Audio').then(
         (m) => m.miniMaxH3AudioSystemPrompt,
     );
+
+// The chat's attachments, in the order it attaches them, and what each field
+// is to the run: one constant feeds both, so the labels the first message
+// writes can only name a file the model was given. The audio comes first
+// because it is what the run presents and numbers; a mod's cover comes last,
+// owning no label of its own.
+const audioChatFields: mediaFieldType[] = [
+    { name: 'ref_audio', kind: 'audio', itemField: 'audio' },
+    h3ModsMediaField,
+];
+const audioChatAssets: h3AssetFieldsType = {
+    mods: 'refmods',
+    audios: 'ref_audio',
+};
 
 const audioValue = { audio: '' };
 
@@ -99,7 +118,13 @@ const LengthControl = () => {
 };
 
 const Content = () => {
-    const transformFirstMessage = useMiniMaxH3AudioFirstMessageTransform();
+    const transformFirstMessage = useMiniMaxH3FirstMessageTransform({
+        fields: audioChatFields,
+        assets: audioChatAssets,
+        // The video stream of an audio run is a 32x32 placeholder, so there is
+        // no shape to write a caption for.
+        lengthDefault: 10,
+    });
     const refModHandler = useMiniMaxH3RefModHandler();
     useRegisterHandler({ name: 'refmods', handler: refModHandler });
     return (
@@ -118,19 +143,7 @@ const Content = () => {
                 <TextInput name='prompt' multiline />
                 <ChatComponent
                     systemPrompt={miniMaxH3AudioSystemPrompt}
-                    mediaFields={[
-                        {
-                            name: 'refmods',
-                            kind: 'image',
-                            itemField: 'id',
-                            idbMod: true,
-                        },
-                        {
-                            name: 'ref_audio',
-                            kind: 'audio',
-                            itemField: 'audio',
-                        },
-                    ]}
+                    mediaFields={audioChatFields}
                     transformFirstMessage={transformFirstMessage}
                 />
                 <LengthControl />

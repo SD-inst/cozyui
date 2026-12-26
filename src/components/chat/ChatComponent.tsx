@@ -11,11 +11,10 @@ import {
 import { useMemo, useState } from 'react';
 import { useFormContext } from 'react-hook-form';
 
-import { useImageURLs, useModThumbURLs } from '../../hooks/useImageURL';
+import { useImageURLs } from '../../hooks/useImageURL';
 import { useLLMConfig } from '../../hooks/useLLMConfig';
 import { useChatSection } from '../../hooks/useChatState';
 import { MediaRef } from '../../hooks/useOpenAIChat';
-import { useRefModMeta } from '../../hooks/useRefMods';
 import { useTranslate } from '../../i18n/I18nContext';
 import {
     buildStructuredPrompt,
@@ -24,32 +23,15 @@ import {
 } from '../../utils/structuredPrompt';
 import { lazyPromptType, resolveLazyPrompt } from '../../utils/lazyPrompt';
 import { promptTextOf } from '../../utils/promptField';
-import { ext } from '../controls/fileExts';
-import { UploadType } from '../controls/UploadType';
 import { ChatSection, chatSectionType } from './ChatSection';
 import { useTabName } from '../contexts/TabContext';
+import {
+    resolveAttachments,
+    type mediaFieldType,
+} from './chatAssets';
 
-const isVideo = (filename?: string): boolean => {
-    if (!filename) return false;
-    return ext[UploadType.VIDEO].some((ext) =>
-        filename.toLowerCase().endsWith(ext),
-    );
-};
-
-const isAudio = (filename?: string): boolean => {
-    if (!filename) return false;
-    return ext[UploadType.AUDIO].some((ext) =>
-        filename.toLowerCase().endsWith(ext),
-    );
-};
-
-export type mediaFieldType = {
-    name: string;
-    kind: 'image' | 'video' | 'audio';
-    itemField?: string;
-    /** When set, the item's id is a modId — resolve thumbnail from IndexedDB */
-    idbMod?: boolean;
-};
+/** The field descriptor lives with the resolver that reads it. */
+export type { mediaFieldType };
 
 /**
  * The two conversations a chat holds. A section is not a setting of one chat:
@@ -142,67 +124,23 @@ export const ChatComponent = ({
 
     const allMediaFields = mediaFields ?? [];
     const mediaNames = allMediaFields.map((f) => f.name);
-    const mediaValues = (mediaNames.length ? watch(mediaNames) : []) as any[];
-    const rawItems = mediaValues.flatMap((value: any, idx: number) => {
-        const field = allMediaFields[idx];
-        if (!field) {
-            return [];
-        }
-        if (
-            (field.kind === 'video' && !llmConfig?.supportsVideo) ||
-            (field.kind === 'audio' && !llmConfig?.supportsAudio)
-        ) {
-            return [];
-        }
-        // Array items carry a universal `skip_chat` flag; drop them so the
-        // asset is never attached to the first message (single-value fields
-        // are strings without the flag, so they pass through unchanged).
-        const entries = (Array.isArray(value) ? value : [value]).filter(
-            (entry: any) => !entry?.skip_chat,
-        );
-        const filenames = entries.map((entry: any) =>
-            field.itemField ? entry?.[field.itemField] : entry,
-        );
-        return filenames
-            .filter(
-                (filename: any) =>
-                    typeof filename === 'string' &&
-                    filename.length > 0 &&
-                    !(
-                        field.kind === 'image' &&
-                        (isVideo(filename) || isAudio(filename))
-                    ),
-            )
-            .map((filename: string) => ({
-                filename,
-                kind: field.kind,
-                idbMod: !!field.idbMod,
-            }));
-    });
-    // Drop audio-only ref mods: their thumbnail exists for the user, not the
-    // model, so it is never sent to the chat.
-    const rawModIds = rawItems.map((m) => (m.idbMod ? m.filename : undefined));
-    const refModMeta = useRefModMeta(rawModIds);
-    const mediaItems = rawItems.filter((m) => {
-        if (m.idbMod) {
-            return refModMeta[m.filename]?.kind !== 'audio';
-        }
-        return true;
-    });
-    const serverFilenames = mediaItems.map((m) =>
-        m.idbMod ? undefined : m.filename,
+    const mediaValues = (mediaNames.length
+        ? watch(mediaNames)
+        : []) as unknown[];
+    const values = Object.fromEntries(
+        mediaNames.map((name, idx) => [name, mediaValues[idx]]),
     );
-    const modIds = mediaItems.map((m) => (m.idbMod ? m.filename : undefined));
-    const serverURLs = useImageURLs(serverFilenames);
-    const modURLs = useModThumbURLs(modIds);
-    const mediaRefs: MediaRef[] = mediaItems.map((m, i) =>
-        m.idbMod
-            ? {
-                  url: m.filename ? (modURLs[m.filename] ?? '') : '',
-                  kind: m.kind,
-              }
-            : { url: serverURLs[i] ?? '', kind: m.kind },
-    );
+    // One resolver for both halves of the chat: the files sent here are the
+    // files the first message's `// mapping:` lines name.
+    const mediaItems = resolveAttachments(allMediaFields, values, {
+        supportsVideo: !!llmConfig?.supportsVideo,
+        supportsAudio: !!llmConfig?.supportsAudio,
+    });
+    const serverURLs = useImageURLs(mediaItems.map((m) => m.filename));
+    const mediaRefs: MediaRef[] = mediaItems.map((m, i) => ({
+        url: serverURLs[i] ?? '',
+        kind: m.kind,
+    }));
 
     // The shared editing section: the tab's own prompt with the revision note
     // behind it, and a first message of "what to change" plus "what it says

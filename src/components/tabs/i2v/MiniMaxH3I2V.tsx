@@ -33,10 +33,30 @@ import { useMiniMaxH3PDDHandler } from '../../../hooks/useMiniMaxH3PDDHandler';
 import { useMiniMaxH3TurboHandler } from '../../../hooks/useMiniMaxH3TurboHandler';
 import { useMiniMaxH3RefModHandler } from '../../../hooks/useMiniMaxH3RefModHandler';
 import { ModArrayInput } from '../../controls/ModArrayInput';
-import { useMiniMaxH3I2VFirstMessageTransform } from '../../../hooks/useMiniMaxH3I2VFirstMessageTransform';
+import { useMiniMaxH3FirstMessageTransform } from '../../../hooks/useMiniMaxH3FirstMessageTransform';
 import { useRegisterHandler } from '../../contexts/TabContext';
 import { ChatComponent } from '../../chat/ChatComponent';
+import {
+    h3ModsMediaField,
+    type h3AssetFieldsType,
+} from '../../chat/h3Assets';
+import { type mediaFieldType } from '../../chat/chatAssets';
 import { useWatch } from 'react-hook-form';
+
+// The chat's attachments, in the order it attaches them, and what each field
+// is to the run: one constant feeds both, so the labels the first message
+// writes can only name a file the model was given. The keyframes lead, because
+// the run presents them as its first pictures.
+const i2vChatFields: mediaFieldType[] = [
+    { name: 'first_frame', kind: 'image' },
+    { name: 'last_frame', kind: 'image' },
+    h3ModsMediaField,
+];
+const i2vChatAssets: h3AssetFieldsType = {
+    firstFrame: 'first_frame',
+    lastFrame: 'last_frame',
+    mods: h3ModsMediaField.name,
+};
 
 const miniMaxH3I2VSystemPrompt = () =>
     import('../../chat/prompts/minimaxH3I2V').then(
@@ -83,7 +103,11 @@ const ImageFrameInput = ({ name }: { name: string }) => {
 const Content = () => {
     const turboHandler = useMiniMaxH3TurboHandler();
     const pddHandler = useMiniMaxH3PDDHandler();
-    const transformFirstMessage = useMiniMaxH3I2VFirstMessageTransform();
+    const transformFirstMessage = useMiniMaxH3FirstMessageTransform({
+        fields: i2vChatFields,
+        assets: i2vChatAssets,
+        aspectField: 'aspect_ratio',
+    });
     const length = useWatch({ name: 'length', defaultValue: 5 });
     const customResolutionEnabled = useWatch({
         name: 'custom_resolution.enabled',
@@ -104,16 +128,7 @@ const Content = () => {
                 <TextInput name='prompt' multiline sx={{ mt: 2 }} />
                 <ChatComponent
                     systemPrompt={systemPrompt}
-                    mediaFields={[
-                        { name: 'first_frame', kind: 'image' },
-                        { name: 'last_frame', kind: 'image' },
-                        {
-                            name: 'refmods',
-                            kind: 'image',
-                            itemField: 'id',
-                            idbMod: true,
-                        },
-                    ]}
+                    mediaFields={i2vChatFields}
                     transformFirstMessage={transformFirstMessage}
                 />
                 <MiniMaxH3CustomResolution />
