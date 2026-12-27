@@ -70,11 +70,21 @@ export type TAnchorEntry = {
     position: number;
     /** Trimmed source length in frames (the `trim` field, 0 = full clip). */
     trim: number;
+    /** The row's `latent` toggle: its region is spliced into the sampler
+     *  latent and its slots frozen. A guide-only row still contributes
+     *  geometry — the guide and the latent anchor of one row have to agree on
+     *  the snapped position and the fitted clip — but it spends no slot of the
+     *  latent, which is what the layout check below counts. */
+    latent: boolean;
 };
 
 export type TAnchorRegion = {
     kind: 'image' | 'video';
     index: number;
+    /** Whether the row asked for the latent anchor (`TAnchorEntry.latent`).
+     *  Only such regions freeze slots, so only they spend the latent budget
+     *  `anchorPlanProblem` enforces. */
+    latent: boolean;
     /** First latent slot to replace. */
     slotStart: number;
     /** Number of latent slots replaced. */
@@ -174,7 +184,9 @@ export const anchorLayoutFor = (
     trim: number,
 ): TAnchorLayout | null => {
     const plan = computeAnchorPlan(lengthSeconds, [
-        { kind: 'video', index: 0, position, trim },
+        // The spans below do not depend on which mechanism the row switched on;
+        // the flag only completes the entry the geometry is computed from.
+        { kind: 'video', index: 0, position, trim, latent: true },
     ]);
     const region = plan?.regions[0];
     if (!region) {
@@ -215,6 +227,7 @@ export const computeAnchorPlan = (
             regions.push({
                 kind: 'image',
                 index: entry.index,
+                latent: entry.latent,
                 slotStart,
                 slotLen: 1,
                 fitFrames: 1,
@@ -244,6 +257,7 @@ export const computeAnchorPlan = (
         const region: TAnchorRegion = {
             kind: 'video',
             index: entry.index,
+            latent: entry.latent,
             slotStart: CHUNK_SLOTS * k,
             slotLen: CHUNK_SLOTS * chunkCount + 2,
             fitFrames,
@@ -279,9 +293,18 @@ const anchorSpan = (region: TAnchorRegion): string =>
     `${region.guideFrameIndex}-${region.guideFrameIndex + region.frameCover - 1}`;
 
 /**
- * Refuses a layout that would spend the render and quietly produce nothing
- * useful: anchors that overlap, or sit so close that no slot is left between
- * them to generate, and anchors that cover the whole clip.
+ * Refuses a latent layout that would spend the render and quietly produce
+ * nothing useful: anchors that overlap, or sit so close that no slot is left
+ * between them to generate, and anchors that cover the whole clip.
+ *
+ * The budget is the latent, so only the regions that really freeze slots spend
+ * it. A guide row is planned with the same geometry — that is what makes the
+ * guide land on the grid the sampler was trained on, sharing the fitted clip
+ * with the anchor of the same row — but it reaches the model as conditioning
+ * tokens, not as frozen frames, so guides may overlap each other or a latent
+ * anchor, and a guide may cover every frame of the clip. That last layout is
+ * ordinary for an IC LoRA that edits a clip through its guide: the guide is the
+ * source video, or a blockout of it, and it spans the whole run.
  *
  * Positions are snapped to chunk boundaries and clamped to the clip, so two
  * anchors the user spread apart can end up sharing slots — and the later
@@ -291,7 +314,9 @@ const anchorSpan = (region: TAnchorRegion): string =>
 export const anchorPlanProblem = (
     plan: TAnchorPlan,
 ): TAnchorProblem | undefined => {
-    const sorted = [...plan.regions].sort((a, b) => a.slotStart - b.slotStart);
+    const sorted = plan.regions
+        .filter((region) => region.latent)
+        .sort((a, b) => a.slotStart - b.slotStart);
     let free = plan.slots;
     let previous: TAnchorRegion | undefined;
     for (const region of sorted) {
@@ -340,6 +365,7 @@ export const collectLatentEntries = (
                 index: idx,
                 position: anchorFrameOf(v),
                 trim: 0,
+                latent: true,
             });
         }
     });
@@ -350,6 +376,7 @@ export const collectLatentEntries = (
                 index: idx,
                 position: anchorFrameOf(v),
                 trim: v.trim || 0,
+                latent: true,
             });
         }
     });
@@ -792,8 +819,10 @@ export const applyPass1LatentAnchors = (
     }
 
     // Only entries that actually requested the latent anchor get spliced.
-    const regions = plan.regions.filter((region) =>
-        entries.some((e) => e.kind === region.kind && e.index === region.index),
+    const regions = plan.regions.filter(
+        (region) =>
+            region.latent &&
+            entries.some((e) => e.kind === region.kind && e.index === region.index),
     );
     if (!regions.length) {
         return;

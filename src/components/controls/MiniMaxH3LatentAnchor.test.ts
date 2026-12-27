@@ -8,6 +8,7 @@ import {
     applyPass1LatentAnchors,
     collectLatentEntries,
     computeAnchorPlan,
+    TAnchorEntry,
 } from './MiniMaxH3LatentAnchor';
 import { applyLatentUpscale } from './MiniMaxH3LatentUpscaleHandler';
 import { keyframeHandler } from './MiniMaxH3KeyframeHandler';
@@ -18,7 +19,7 @@ import type { TRefEntry } from './MiniMaxH3KeyframeHandler';
 describe('computeAnchorPlan', () => {
     it('video region snaps to chunk boundaries', () => {
         const plan = computeAnchorPlan(5, [
-            { kind: 'video', index: 0, position: 48, trim: 34 },
+            { kind: 'video', index: 0, position: 48, trim: 34, latent: true },
         ]);
         expect(plan).not.toBeNull();
         expect(plan!.frames).toBe(124);
@@ -38,7 +39,7 @@ describe('computeAnchorPlan', () => {
 
     it('end-of-video video region runs flush to the last slot', () => {
         const plan = computeAnchorPlan(5, [
-            { kind: 'video', index: 1, position: 115, trim: 22 },
+            { kind: 'video', index: 1, position: 115, trim: 22, latent: true },
         ]);
         const region = plan!.regions[0];
         expect(region.slotStart).toBe(30);
@@ -57,7 +58,7 @@ describe('computeAnchorPlan', () => {
         // This is the loop-bridge layout: the bridge's tail anchor has to run
         // to the end, or the seam keeps 5 generated frames after it.
         const plan = computeAnchorPlan(6, [
-            { kind: 'video', index: 0, position: 119, trim: 34 },
+            { kind: 'video', index: 0, position: 119, trim: 34, latent: true },
         ]);
         const region = plan!.regions[0];
         expect(plan!.frames).toBe(158);
@@ -79,7 +80,7 @@ describe('computeAnchorPlan', () => {
         // bridge between two clips.
         [0, 48, 85].forEach((position) => {
             const plan = computeAnchorPlan(5, [
-                { kind: 'video', index: 0, position, trim: 34 },
+                { kind: 'video', index: 0, position, trim: 34, latent: true },
             ]);
             const region = plan!.regions[0];
             expect(region.frameCover).toBe(region.fitFrames);
@@ -90,7 +91,7 @@ describe('computeAnchorPlan', () => {
         });
         // The tail case lands on the very last frame and the very last slot.
         const tail = computeAnchorPlan(5, [
-            { kind: 'video', index: 0, position: 85, trim: 34 },
+            { kind: 'video', index: 0, position: 85, trim: 34, latent: true },
         ])!;
         expect(tail.regions[0].frameStart + tail.regions[0].frameCover).toBe(124);
         expect(tail.regions[0].slotStart + tail.regions[0].slotLen).toBe(37);
@@ -99,7 +100,7 @@ describe('computeAnchorPlan', () => {
 
     it('trim=0 falls back to one chunk', () => {
         const plan = computeAnchorPlan(5, [
-            { kind: 'video', index: 0, position: 24, trim: 0 },
+            { kind: 'video', index: 0, position: 24, trim: 0, latent: true },
         ]);
         const region = plan!.regions[0];
         expect(region.fitFrames).toBe(22);
@@ -109,8 +110,8 @@ describe('computeAnchorPlan', () => {
 
     it('single images anchor one slot and freeze no audio', () => {
         const plan = computeAnchorPlan(5, [
-            { kind: 'image', index: 2, position: 36, trim: 0 },
-            { kind: 'image', index: 3, position: 120, trim: 0 },
+            { kind: 'image', index: 2, position: 36, trim: 0, latent: true },
+            { kind: 'image', index: 3, position: 120, trim: 0, latent: true },
         ]);
         expect(plan!.regions[0].slotStart).toBe(10);
         expect(plan!.regions[0].slotLen).toBe(1);
@@ -123,14 +124,18 @@ describe('computeAnchorPlan', () => {
 
     it('rejects videos shorter than two temporal chunks', () => {
         // length 0.2s -> raw 5 -> snapped 5 -> a single lead chunk
-        expect(computeAnchorPlan(0.2, [{ kind: 'video', index: 0, position: 0, trim: 17 }])).toBeNull();
+        expect(
+            computeAnchorPlan(0.2, [
+                { kind: 'video', index: 0, position: 0, trim: 17, latent: true },
+            ]),
+        ).toBeNull();
     });
 
     it('seamless-loop layout: head anchor + end anchor + free middle', () => {
         // length 7s -> snapped 175 frames (17*10+5) -> 52 slots, 292 audio slots
         const plan = computeAnchorPlan(7, [
-            { kind: 'video', index: 0, position: 0, trim: 48 },
-            { kind: 'video', index: 1, position: 120, trim: 48 },
+            { kind: 'video', index: 0, position: 0, trim: 48, latent: true },
+            { kind: 'video', index: 1, position: 120, trim: 48, latent: true },
         ]);
         expect(plan!.frames).toBe(175);
         expect(plan!.slots).toBe(52);
@@ -159,8 +164,8 @@ describe('computeAnchorPlan', () => {
 describe('anchorPlanProblem', () => {
     it('accepts a head anchor, an end anchor and a free middle', () => {
         const plan = computeAnchorPlan(7, [
-            { kind: 'video', index: 0, position: 0, trim: 48 },
-            { kind: 'video', index: 1, position: 120, trim: 48 },
+            { kind: 'video', index: 0, position: 0, trim: 48, latent: true },
+            { kind: 'video', index: 1, position: 120, trim: 48, latent: true },
         ])!;
         expect(anchorPlanProblem(plan)).toBeUndefined();
     });
@@ -170,8 +175,8 @@ describe('anchorPlanProblem', () => {
         // 56-frame region the first one opened. Positions snap, so the user can
         // spread two anchors apart and still collide them.
         const plan = computeAnchorPlan(6, [
-            { kind: 'video', index: 0, position: 0, trim: 51 },
-            { kind: 'video', index: 1, position: 34, trim: 34 },
+            { kind: 'video', index: 0, position: 0, trim: 51, latent: true },
+            { kind: 'video', index: 1, position: 34, trim: 34, latent: true },
         ])!;
         expect(anchorPlanProblem(plan)).toEqual({
             key: 'anchor_overlap',
@@ -183,12 +188,52 @@ describe('anchorPlanProblem', () => {
         // length 2s -> 56 frames (17*3+5) -> 17 slots: a trim that fills the
         // clip freezes every slot and the sampler has nothing left to do.
         const plan = computeAnchorPlan(2, [
-            { kind: 'video', index: 0, position: 0, trim: 120 },
+            { kind: 'video', index: 0, position: 0, trim: 120, latent: true },
         ])!;
         expect(plan.slots).toBe(17);
         expect(anchorPlanProblem(plan)).toEqual({
             key: 'anchor_no_room',
             params: { frames: 56 },
+        });
+    });
+
+    it('lets a guide cover the whole clip', () => {
+        // The same layout without the latent toggle: the row is handed to
+        // MiniMaxH3AddGuide as conditioning and freezes nothing, so there is no
+        // latent to run out of. This is an IC LoRA editing a clip through its
+        // guide — the guide IS the source video, or a blockout of it.
+        const plan = computeAnchorPlan(2, [
+            { kind: 'video', index: 0, position: 0, trim: 120, latent: false },
+        ])!;
+        expect(plan.regions[0].slotLen).toBe(plan.slots);
+        expect(anchorPlanProblem(plan)).toBeUndefined();
+    });
+
+    it('lets guides overlap each other and a latent anchor', () => {
+        // Conditioning tokens stack; only the frozen regions spend slots, so
+        // the budget — and the collision the later replacement would hide — is
+        // counted over the latent rows alone.
+        const rows: Omit<TAnchorEntry, 'latent'>[] = [
+            { kind: 'video', index: 0, position: 0, trim: 51 },
+            { kind: 'video', index: 1, position: 34, trim: 34 },
+            { kind: 'video', index: 2, position: 48, trim: 34 },
+        ];
+        const plan = computeAnchorPlan(6, [
+            { ...rows[0], latent: false },
+            { ...rows[1], latent: false },
+            { ...rows[2], latent: true },
+        ])!;
+        expect(anchorPlanProblem(plan)).toBeUndefined();
+        // The same three rows with the latent toggle on collide as before, so
+        // the check still guards what it is for.
+        const collided = computeAnchorPlan(6, [
+            { ...rows[0], latent: true },
+            { ...rows[1], latent: true },
+            { ...rows[2], latent: true },
+        ])!;
+        expect(anchorPlanProblem(collided)).toEqual({
+            key: 'anchor_overlap',
+            params: { a: '0-55', b: '34-72' },
         });
     });
 });
@@ -206,10 +251,10 @@ describe('collectLatentEntries', () => {
         ];
         const entries = collectLatentEntries(images, videos);
         expect(entries).toEqual([
-            { kind: 'image', index: 1, position: 0, trim: 0 },
+            { kind: 'image', index: 1, position: 0, trim: 0, latent: true },
             // legacy seconds fall back to frames
-            { kind: 'video', index: 0, position: 72, trim: 51 },
-            { kind: 'video', index: 1, position: 100, trim: 51 },
+            { kind: 'video', index: 0, position: 72, trim: 51, latent: true },
+            { kind: 'video', index: 1, position: 100, trim: 51, latent: true },
         ]);
     });
 });
@@ -636,5 +681,48 @@ describe('keyframeHandler — shared fit chain and grid-snapped guides', () => {
         expect(imageGuide.inputs.image).toEqual(['299', 0]);
         // No latent anchor requested: sampler latent untouched.
         expect(api['105:14'].inputs.latent_image).toEqual(['105:104', 1]);
+    });
+
+    it('renders guides that cover the whole clip when nothing is anchored', () => {
+        // IC-LoRA work: the guide is the clip being edited, or a blockout of
+        // it, so the guides span every frame — while no row asks for the latent
+        // anchor. The latent budget is not theirs to spend, and this layout used
+        // to stop the run with `anchor_no_room` before a node was inserted.
+        const api = makeApi();
+        const videos: TRefEntry[] = [
+            { video: 'src.mp4', keyframe: true, trim: 120, keyframe_frame: 0 },
+            {
+                video: 'blockout.mp4',
+                keyframe: true,
+                trim: 120,
+                keyframe_frame: 0,
+            },
+        ];
+        api['105:104'].inputs['ref_videos.ref_video_1'] = ['301', 0];
+
+        keyframeHandler(api, [], videos, control, { length: 2 });
+
+        expect(findNodes(api, 'MiniMaxH3AddGuide').length).toBe(2);
+        // Nothing was frozen: the sampler still gets the conditioning node's
+        // own latent, so every slot of the clip is left to generate.
+        expect(api['105:14'].inputs.latent_image).toEqual(['105:104', 1]);
+
+        // The same trim with the latent toggle on still freezes the whole clip.
+        expect(() =>
+            keyframeHandler(
+                makeApi(),
+                [],
+                [
+                    {
+                        video: 'src.mp4',
+                        latent: true,
+                        trim: 120,
+                        keyframe_frame: 0,
+                    },
+                ],
+                control,
+                { length: 2 },
+            ),
+        ).toThrow('anchor_no_room');
     });
 });

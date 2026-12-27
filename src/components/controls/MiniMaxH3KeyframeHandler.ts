@@ -158,6 +158,8 @@ export const keyframeHandler = (
     const latentEntries = collectLatentEntries(images, videos);
 
     // One plan for every flagged entry so guides and latent anchors agree.
+    // A guide-only row is in it for that geometry alone — the plan's slot
+    // budget counts the rows that freeze latent slots, and only those.
     const planEntries: TAnchorEntry[] = [];
     (videos || []).forEach((v, idx) => {
         if ((v.keyframe || v.latent) && v.video && !v.skip) {
@@ -166,6 +168,7 @@ export const keyframeHandler = (
                 index: idx,
                 position: anchorFrameOf(v),
                 trim: v.trim || 0,
+                latent: !!v.latent,
             });
         }
     });
@@ -176,13 +179,17 @@ export const keyframeHandler = (
                 index: idx,
                 position: anchorFrameOf(v),
                 trim: 0,
+                latent: true,
             });
         }
     });
     const plan = computeAnchorPlan(values?.length ?? 5, planEntries);
-    // Before any node is inserted: overlapping anchors would silently let the
-    // later replacement win over the earlier one, and a fully covered clip has
-    // nothing left to generate.
+    // Before any node is inserted: overlapping latent anchors would silently
+    // let the later replacement win over the earlier one, and a fully frozen
+    // clip has nothing left to generate. Guide-only rows are not in that
+    // budget — they spend conditioning tokens, not slots — so a guide that
+    // covers the whole clip (an IC LoRA editing the source video, or its
+    // blockout) is a layout the run renders.
     if (plan) {
         assertAnchorPlan(plan);
     }

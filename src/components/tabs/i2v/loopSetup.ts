@@ -150,12 +150,13 @@ export const loopSetupProblem = (
     }
     const overlap = snapLoopOverlap(setup.overlap);
     const plan = computeAnchorPlan(setup.length, [
-        { kind: 'video', index: 0, position: 0, trim: overlap },
+        { kind: 'video', index: 0, position: 0, trim: overlap, latent: true },
         {
             kind: 'video',
             index: 1,
             position: KEYFRAME_MAX_FRAME,
             trim: overlap,
+            latent: true,
         },
     ]);
     if (!plan) {

@@ -182,6 +182,7 @@ describe('applyReferenceVideos', () => {
             index: 0,
             position: 0,
             trim: 34,
+            latent: true,
         });
         expect(source).toBeDefined();
         const [nodeId] = source as NodeRef;
