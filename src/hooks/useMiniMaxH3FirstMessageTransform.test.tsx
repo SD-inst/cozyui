@@ -87,7 +87,7 @@ const firstMessage = async (
 };
 
 describe('useMiniMaxH3FirstMessageTransform', () => {
-    it('writes the length, the shape, and the label of every asset', async () => {
+    it('lists only the references counting would get wrong', async () => {
         const message = await firstMessage(
             renderTransform({
                 length: 5,
@@ -102,10 +102,8 @@ describe('useMiniMaxH3FirstMessageTransform', () => {
                 'length=5',
                 'aspect=16:9',
                 '// mapping:',
-                '// <Picture 1> = in image 1',
-                '// <Picture 2> = in image 2',
+                '// <Video 1> = from the description alone',
                 '// <Audio 1> = in the soundtrack of <Video 1>',
-                '// <Video 1> = not in this message',
                 'description=a dog',
             ].join('\n'),
         );
@@ -123,8 +121,6 @@ describe('useMiniMaxH3FirstMessageTransform', () => {
         expect(message).toBe(
             [
                 'aspect=1:1',
-                '// mapping:',
-                '// <Picture 1> = in image 1',
                 'description=a dog',
             ].join('\n'),
         );
@@ -142,7 +138,7 @@ describe('useMiniMaxH3FirstMessageTransform', () => {
             [
                 'length=10',
                 '// mapping:',
-                '// <Audio 1> = not in this message (audio file 1)',
+                '// <Audio 1> = audio file 1 of the description',
                 'description=a song',
             ].join('\n'),
         );

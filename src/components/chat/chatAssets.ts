@@ -1,3 +1,4 @@
+import { keepsReference } from '../controls/MiniMaxH3ReferenceWiring';
 import { ext } from '../controls/fileExts';
 import { UploadType } from '../controls/UploadType';
 
@@ -46,16 +47,20 @@ const isAudioFile = (filename: string): boolean =>
 /**
  * The files a dialog's first message carries, resolved from the form.
  *
- * `values` is keyed by form field name. A row is dropped when the user hid it
- * from the chat, when it names no file, when an image field holds a video or an
- * audio file (the model would be shown a still of neither), when the provider
- * was not told it takes that modality, and when the field holds reference mods.
+ * `values` is keyed by form field name. What survives is exactly what the
+ * caption is allowed to name, in the order the run presents it — so that
+ * counting attachments gives a label its number, and the mapping only has to
+ * say where that is not true. A row is dropped when the user hid it from the
+ * chat, when it names no file, when an image field holds a video or an audio
+ * file (the model would be shown a still of neither), when the provider was not
+ * told it takes that modality, when the field holds reference mods, and when
+ * the run does not use it at all: a `skip`ped row, or a row that reaches the
+ * run only as an anchor and so never enters the encoder's presentation.
  *
- * A mod is dropped because a caption may never name it: the run consumes it as
- * latents appended after the prompt is tokenized, so it has no presentation
- * slot. An attached asset the model must not cite is not a neutral omission —
- * it is an asset the model will account for anyway, as "the 1st image" when the
- * wording lets it and as "image 4" when the wording does not.
+ * The last two are one rule: an asset the caption may never name is not a
+ * neutral extra in the message. Shown to the model it gets accounted for
+ * anyway — as "the 1st image" where the wording lets it, as an image number
+ * that does not exist where it does not.
  */
 export const resolveAttachments = (
     fields: mediaFieldType[],
@@ -80,11 +85,14 @@ export const resolveAttachments = (
         const value = values[field.name];
         const entries = Array.isArray(value) ? value : [value];
         entries.forEach((entry: any, row) => {
-            if (entry?.skip_chat) {
+            if (entry?.skip_chat || entry?.skip) {
                 return;
             }
             const filename = field.itemField ? entry?.[field.itemField] : entry;
             if (typeof filename !== 'string' || !filename.length) {
+                return;
+            }
+            if (!keepsReference(entry)) {
                 return;
             }
             if (
@@ -129,38 +137,14 @@ export const here = (attachment: ChatAttachment): string =>
 /** A line of the mapping: a caption label and where its file is. */
 export type AssetLine = {
     label: string;
-    /** Where the file is, or that it is not in the message at all. */
+    /** Where the file is, or what the label is when there is no file to see. */
     what: string;
-    /** A role worth naming, such as `the first frame of the video`. */
-    role?: string;
 };
 
-/**
- * The mapping section: every caption label this task has, and where its file
- * is.
- *
- * A caption cites its assets as `<Picture N>`, `<Video N>`, `<Audio N>`, and
- * those numbers are fixed by the generation graph, not by the order the chat
- * happened to attach things in: a reference mod conditions the video model
- * through latents alone and never enters the encoder's presentation, so it owns
- * no label, while the soundtrack of a reference video does own an `<Audio N>`.
- * Asking the model to work that out from a description of the rules is the part
- * it got wrong, so the arithmetic is done here and the answer is handed to it —
- * one label per line, in the order the labels are numbered.
- *
- * Every line is a `//` comment, the marker this app already uses for the state
- * of the form that travels with a prompt and never belongs to the answer. What
- * the section says is where to look, and a note about the message has no
- * business being a sentence of the caption.
- */
 export const buildAssetMapping = (lines: AssetLine[]): string =>
     lines.length
         ? [
               '// mapping:',
-              ...lines.map((line) =>
-                  line.role
-                      ? `// ${line.label} = ${line.what} (${line.role})`
-                      : `// ${line.label} = ${line.what}`,
-              ),
+              ...lines.map((line) => `// ${line.label} = ${line.what}`),
           ].join('\n')
         : '';

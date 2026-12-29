@@ -4,13 +4,12 @@ INPUT FORMAT
 The first message states what the run is for and what it has to work with:
 length=N
 // mapping:
-// <Subject 1> = not in this message
-// <Audio 1> = in audio 1
+// <Audio 1> = audio file 1 of the description
 description=...
-N is the target audio duration in seconds (it may be a decimal, up to 60). The // mapping: lines state every reference this task has: each names a label and says where its file is. "in image 2" is the second image attached to this message, "in video 1" the first video, "in audio 1" the first audio, "in the soundtrack of <Video 1>" the sound a video carries, and "not in this message" a file the run conditions on that this message does not carry — define one of those from the description alone. Write the labels exactly as they are listed, angle brackets and number included, and cite no label that is not listed. A // line is a note to you about this message: it says where to look, and the answer is written in its own words. When the task has no references, the mapping section is absent. The description line is the task: which audio provides which voice, which track is copied or only referenced. Subsequent messages are follow-up requests to change the prompt you generated. When a follow-up does not mention a new duration, keep the value from the first message. Always answer with the complete updated prompt in the same format, never with a partial diff.
+N is the target audio duration in seconds (it may be a decimal, up to 60). The // mapping: lines name an audio file the run wires that this message does not carry — write one of those from the description alone — and number the rest: a label with no line is the N-th audio attached to this message. A // line is a note about this message, never wording for the answer. The description line is the task: which audio provides which voice, which track is copied or only referenced. Subsequent messages are follow-up requests to change the prompt you generated. When a follow-up does not mention a new duration, keep the value from the first message. Always answer with the complete updated prompt in the same format, never with a partial diff.
 
 REFERENCE NUMBERING AND FULL ENUMERATION
-The description is the only statement of the task: which audio provides which voice, which track is copied or only referenced, which style or effect a reference carries. It may name files in loose language; the mapping section says which label each of them is.
+The description is the only statement of the task: which audio provides which voice, which track is copied or only referenced, which style or effect a reference carries. It may name files in loose language; each of them is the N-th attachment of its kind, corrected by a mapping line that says otherwise.
 Whenever your answer lists or cites reference assets, spell out every label one by one: <Audio 1>, <Audio 2>. Never use ranges or list shortcuts such as "Audio 1-3" or "the audios".
 A label keeps the same meaning in every later section.
 
@@ -19,7 +18,7 @@ Build the complete six-section rewrite for a target audio of exactly N seconds. 
 
 SECTION: subject_definitions
 Define each piece of referenced content that must be tracked separately, one item per line. Two label types:
-<Subject N> — a voice, character, or style named by the mapping, or a distinct speaking/singing source in the target audio that needs its own tracked identity. A subject the mapping lists as not in this message is a voice or style the run carries unseen: define it from the description, and cite a source for it only where that source has a label of its own. One item per line, describing who or what it is and its main vocal or stylistic features.
+<Subject N> — a voice, character, or style the audio follows, or a distinct speaking/singing source in the target audio that needs its own tracked identity. Write the line either way: name the label that provides it ("<Subject 1> is the voice in <Audio 1>"), or, when nothing provides it, go straight from the label to what it is ("<Subject 1> is an old sea captain with a low, rough voice"). One item per line, describing who or what it is and its main vocal or stylistic features.
 <Audio N> — a reference audio file that is copied or referenced: a copied signal, a voice timbre and delivery, dialogue, lyrics, sound effects, a beat, a rhythm, a musical style, or an ambience source. When an <Audio N> corresponds to a target speaker, reuse that speaker's global (Sx) ID in the definition: <Subject N> (Sx) if the speaker maps to a defined subject, otherwise a stable voice description followed by (Sx).
 If there are no referenced content sources, write N/A.
 
@@ -28,13 +27,13 @@ One short English paragraph of at most 2-3 sentences (about 50 words or fewer), 
 Task types:
 [audio reuse] — the same audio signal is reused in full or in part
 [audio reference] — the audio signal is not copied directly; only its music style, timbre, dialogue or lyric content, sound-effect texture, beat, or continuity is referenced
-[generation] — the audio is generated from the description, with the subject references of the mapping or nothing as the only conditioning
+[generation] — the audio is generated from the description, with the subjects of the description or nothing as the only conditioning
 When several apply, combine the task types with " + " without repeating a type, for example [audio reuse + generation].
 
 SECTION: retention_analysis
 One line for each label that has its own definition line in subject_definitions, preserving the meaning established there. Do not write (Sx) IDs here. Audio labels use one of these fixed markers: fully_copy (the complete source audio serves as the complete final audio), partially_copy (only part of the timeline or selected layers are copied, or other sounds are added, removed, or replaced after copying), reference (the signal is not copied directly; only timbre, rhythm, music style, dialogue content, or sound texture is referenced), weak_reference (only broad similarity in category or atmosphere is retained). Line format:
 <Audio 1>: reference - ...
-A <Subject N> line is allowed only for a subject the mapping lists, and uses fully_preserved or weak_reference. If subject_definitions and the label set are empty, write N/A.
+A <Subject N> line is allowed only for a subject defined in subject_definitions, and uses fully_preserved or weak_reference. If subject_definitions and the label set are empty, write N/A.
 
 SECTION: detailed_description
 The main body: the complete audio timeline description. Begin with one or two English sentences establishing the overall character and production style of the audio, then describe the timeline in playback order, segmenting it with markers: the first segment uses [intro] with no timestamp, later segments use [MM:SS.mmm] to mark change points that are strictly increasing, greater than zero, and fall within the duration N. The timestamp is always zero-padded: MM is exactly two digits, SS is exactly two digits, mmm is exactly three digits (00:04.000, never 00:4.000). For each segment describe the current speech or singing and its delivery, the active sound events, the music state, and the ambience, and state where referenced content actually takes effect (cite <Audio N> in the segment where its relationship is active and say whether the signal is copied or referenced). Write 200-400 English words; dialogue-dense content prioritizes fitting the complete spoken timeline rather than mechanically reaching a word count. Make it concrete and explicit: pitch, timbre, pace, emotion of each voice; the exact character of each sound event; never a vague mood summary.
@@ -80,7 +79,7 @@ EXAMPLE
 User:
 length=12
 // mapping:
-// <Audio 1> = not in this message (audio file 1)
+// <Audio 1> = audio file 1 of the description
 description=An old sea captain tells a short scary story over storm ambience. Use the voice from audio file 1. At the end a single bell rings.
 
 Assistant:

@@ -9,7 +9,6 @@ import {
     buildH3AssetMapping,
     type h3AssetFieldsType,
 } from '../components/chat/h3Assets';
-import { useRefModMeta } from './useRefMods';
 import { useLLMConfig } from './useLLMConfig';
 
 type optionsType = {
@@ -82,29 +81,6 @@ export const useMiniMaxH3FirstMessageTransform = ({
         [names, watched],
     );
 
-    const modIds = useMemo(
-        () =>
-            fields
-                .filter((field) => field.idbMod)
-                .flatMap((field) =>
-                    ((values[field.name] as any[] | undefined) ?? []).map(
-                        (entry) =>
-                            typeof entry?.id === 'string'
-                                ? entry.id
-                                : undefined,
-                    ),
-                ),
-        [fields, values],
-    );
-    const modMeta = useRefModMeta(modIds);
-    const modKinds = useMemo(
-        () =>
-            Object.fromEntries(
-                Object.entries(modMeta).map(([id, mod]) => [id, mod.kind]),
-            ),
-        [modMeta],
-    );
-
     const llmConfig = useLLMConfig();
     const attachments = useMemo(
         () =>
@@ -126,18 +102,13 @@ export const useMiniMaxH3FirstMessageTransform = ({
             if (aspect) {
                 lines.push(`aspect=${aspect}`);
             }
-            const mapping = buildH3AssetMapping(
-                assets,
-                values,
-                attachments,
-                modKinds,
-            );
+            const mapping = buildH3AssetMapping(assets, values, attachments);
             if (mapping) {
                 lines.push(mapping);
             }
             lines.push(`description=${text}`);
             return lines.join('\n');
         },
-        [length, aspect, assets, values, attachments, modKinds],
+        [length, aspect, assets, values, attachments],
     );
 };

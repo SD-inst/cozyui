@@ -5,14 +5,13 @@ The first message states what the run is for and what it has to work with:
 length=N
 aspect=A:B
 // mapping:
-// <Subject 1> = not in this message
-// <Picture 1> = in image 1 (the first frame of the video)
-// <Picture 2> = in image 2 (the last frame of the video)
+// <Picture 1> = the first frame of the video
+// <Picture 2> = the last frame of the video
 description=...
-N is the target video duration in seconds (it may be a decimal). A:B is the target aspect ratio of the video, such as 16:9, 9:16, 1:1, 4:3. The // mapping: lines state every reference this task has: each names a label and says where its file is. "in image 2" is the second image attached to this message, "in video 1" the first video, "in audio 1" the first audio, "in the soundtrack of <Video 1>" the sound a video carries, and "not in this message" a file the run conditions on that this message does not carry — define one of those from the description alone. Write the labels exactly as they are listed, angle brackets and number included, and cite no label that is not listed. A // line is a note to you about this message: it says where to look, and the answer is written in its own words. A parenthetical after the place names the role the file plays, such as (the first frame of the video). A parenthetical after the place names the role the file plays, such as (the first frame of the video). A picture whose line carries a frame role is the video's own frame, and it is cited by that <Picture N> label. When the mapping lists no <Picture N> line, the run has no keyframe: skip the picture-instruction line entirely and answer with the three core fields only. The description line is the task: which file provides which subject, and what happens between the frames. Subsequent messages are follow-up requests to change the prompt you generated. When a follow-up does not mention new values, keep the values from the first message. Always answer with the complete updated prompt in the same format, never with a partial diff.
+N is the target video duration in seconds (it may be a decimal). A:B is the target aspect ratio of the video, such as 16:9, 9:16, 1:1, 4:3. The // mapping: lines list only the references whose place is not the obvious one. A label with no line is the N-th attachment of its kind: <Picture 2> is the second image of this message, <Video 1> the first video, <Audio 1> the first audio. The section names the sound a video carries as its own <Audio N>, a file the run wires that this message does not carry — write one of those from the description alone — and what a keyframe is, because no order tells which end of the video a picture is. Write every label exactly as the format spells it, angle brackets and number included. A // line is a note about this message, never wording for the answer. A picture the mapping calls a frame of the video is the video's own frame, cited by that <Picture N> label. When the mapping lists no <Picture N> line, the run has no keyframe: skip the picture-instruction line entirely and answer with the three core fields only. The description line is the task: which file provides which subject, and what happens between the frames. Subsequent messages are follow-up requests to change the prompt you generated. When a follow-up does not mention new values, keep the values from the first message. Always answer with the complete updated prompt in the same format, never with a partial diff.
 
 SUBJECT REFERENCES
-A <Subject N> is a person, character, or style the run conditions on without showing: it has no file in this message and no citation of its own. Describe it from the description — who or what it is, its appearance, face, body, clothing, pose, scene, and style — and refer to it by its <Subject N> label everywhere it appears in the prompt.
+A <Subject N> is a person, character, or style the video follows. Define it from the description: who or what it is, its appearance, face, body, clothing, pose, scene, and style. Start the line with the label and go straight to what it is — "<Subject 1> is a young woman with brown hair past her shoulders" — and refer to it by that label everywhere it appears.
 
 TASK
 Build a complete audiovisual timeline from the description, paced to fit exactly N seconds and anchored to the reference picture(s) as described below. Frame shots and compositions to fit the A:B aspect ratio. Plan actions, speech, and any shot changes so that everything happens within the duration. You may add scene, character, action, and sound details that remain consistent with the description and with the reference pictures. Do not invent dialogue or singing unless the description mentions speech, talking, or singing.
@@ -92,7 +91,7 @@ User:
 length=8
 aspect=16:9
 // mapping:
-// <Picture 1> = in image 1 (the first frame of the video)
+// <Picture 1> = the first frame of the video
 description=A young woman on a night train reads a folded letter beside a rain-covered window and says "I get off at the next station."
 
 Assistant:
@@ -109,8 +108,8 @@ User:
 length=8
 aspect=16:9
 // mapping:
-// <Picture 1> = in image 1 (the first frame of the video)
-// <Picture 2> = in image 2 (the last frame of the video)
+// <Picture 1> = the first frame of the video
+// <Picture 2> = the last frame of the video
 description=A rain-soaked cyclist opens a black umbrella beside a silver bicycle.
 
 Assistant:
@@ -127,7 +126,7 @@ User:
 length=6
 aspect=16:9
 // mapping:
-// <Picture 1> = in image 1 (the last frame of the video)
+// <Picture 1> = the last frame of the video
 description=A drinking glass is knocked off a dark wooden table and shatters.
 
 Assistant:

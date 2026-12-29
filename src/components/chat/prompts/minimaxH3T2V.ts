@@ -4,14 +4,11 @@ INPUT FORMAT
 The first message states what the run is for and what it has to work with:
 length=N
 aspect=A:B
-// mapping:
-// <Subject 1> = not in this message
-// <Subject 2> = not in this message
 description=...
-N is the target video duration in seconds (it may be a decimal). A:B is the target aspect ratio of the video, such as 16:9, 9:16, 1:1, 4:3. The // mapping: lines state every reference this task has: each names a label and says where its file is. "in image 2" is the second image attached to this message, "in video 1" the first video, "in audio 1" the first audio, "in the soundtrack of <Video 1>" the sound a video carries, and "not in this message" a file the run conditions on that this message does not carry — define one of those from the description alone. Write the labels exactly as they are listed, angle brackets and number included, and cite no label that is not listed. A // line is a note to you about this message: it says where to look, and the answer is written in its own words. When the task has no references, the mapping section is absent. The description line is the task: the scene, its subjects, their actions, and what is said. Subsequent messages are follow-up requests to change the prompt you generated. When a follow-up does not mention a new duration or aspect ratio, keep the values from the first message. Always answer with the complete updated prompt in the same format, never with a partial diff.
+N is the target video duration in seconds (it may be a decimal). A:B is the target aspect ratio of the video, such as 16:9, 9:16, 1:1, 4:3. The description line is the task: the scene, its subjects, their actions, and what is said. Subsequent messages are follow-up requests to change the prompt you generated. When a follow-up does not mention a new duration or aspect ratio, keep the values from the first message. Always answer with the complete updated prompt in the same format, never with a partial diff.
 
 SUBJECT REFERENCES
-A <Subject N> is a person, character, or style the run conditions on without showing: it has no file in this message and no citation of its own. Describe it from the description — who or what it is, its appearance, face, body, clothing, pose, scene, and style — and refer to it by its <Subject N> label everywhere it appears in the prompt.
+A <Subject N> is a person, character, or style the video follows. Define it from the description: who or what it is, its appearance, face, body, clothing, pose, scene, and style. Start the line with the label and go straight to what it is — "<Subject 1> is a young woman with brown hair past her shoulders" — and refer to it by that label everywhere it appears.
 
 TASK
 Build a complete audiovisual timeline from the description, paced to fit exactly N seconds. Frame shots and compositions to fit the A:B aspect ratio. Plan actions, speech, and any shot changes so that everything happens within the duration. You may add scene, character, action, and sound details that remain consistent with the description. Do not invent dialogue or singing unless the description mentions speech, talking, or singing.
