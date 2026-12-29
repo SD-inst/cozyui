@@ -40,7 +40,7 @@ import { ResetButton } from './ResetButton';
 import { SaveSessionButton } from '../sessions/SaveSessionButton';
 import { controlType } from '../../redux/config';
 import { Workflow } from '../../api/graph';
-import { timedSignal } from '../../api/files';
+import { FETCH_TIMEOUT_MS, wakeServer } from '../../api/files';
 import { formatPromptError, parsePromptError } from '../../api/validation';
 import {
     createPreflightRun,
@@ -218,13 +218,12 @@ export const GenerateButton = ({
         // leave the previous generation's duration frozen on screen.
         dispatch(clearGenerationTS());
         // Warm up a cold container before any handler does network I/O (the
-        // refmod HEAD check would otherwise wait for the start-up itself).
-        // Bounded so a dead container can't freeze the generation in WAITING.
-        try {
-            await fetch(apiUrl + '/api/queue', { signal: timedSignal() });
-        } catch {
-            // ignore — browsers drop the connection on container start-up
-        }
+        // refmod HEAD check would otherwise wait for the start-up itself). The
+        // probe is repeated while the window still has room in it, because the
+        // request that wakes a container is the one the browser is likeliest to
+        // drop; the window itself stays the per-request timeout, so a dead
+        // container cannot freeze the generation in WAITING.
+        await wakeServer(apiUrl, FETCH_TIMEOUT_MS);
 
         // Pass 1: the form values, before any handler reads them, so a restored
         // file's new name flows into every node the handlers build.

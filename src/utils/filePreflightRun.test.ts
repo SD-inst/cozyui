@@ -38,9 +38,15 @@ const makeFetch = (
             }
             return Promise.resolve({ ok: false, status: 404 });
         }
-        return Promise.resolve({
-            json: () => Promise.resolve({ name: uploadedName }),
-        });
+        if (url.includes('/api/upload/image')) {
+            return Promise.resolve({
+                ok: true,
+                status: 200,
+                json: () => Promise.resolve({ name: uploadedName }),
+            });
+        }
+        // The wake probe every upload sends before it sends the file.
+        return Promise.resolve({ ok: true, status: 200 });
     });
 
 const refModRow = (id: string, serverFilename?: string) => ({

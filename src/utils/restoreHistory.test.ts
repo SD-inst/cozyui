@@ -23,8 +23,12 @@ const makeFetch = (existing: string[], uploadedName: string) => {
                   }
                 : { ok: false, status: 404 };
         }
-        uploads.push(new URL(url).searchParams.get('name') ?? uploadedName);
-        return { ok: true, json: async () => ({ name: uploadedName }) };
+        if (url.includes('/api/upload/image')) {
+            uploads.push(new URL(url).searchParams.get('name') ?? uploadedName);
+            return { ok: true, status: 200, json: async () => ({ name: uploadedName }) };
+        }
+        // The wake probe every upload sends before it sends the file.
+        return { ok: true, status: 200, json: async () => ({}) };
     });
     return { mock, uploads };
 };

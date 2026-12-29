@@ -21,6 +21,101 @@ export const timedSignal = (ms = FETCH_TIMEOUT_MS): AbortSignal => {
     return controller.signal;
 };
 
+// Waking a stopped container is itself a request, and it is the request most
+// likely to be lost: the container comes up on network interfaces that did not
+// exist a moment ago, and a browser cuts its in-flight sockets when the network
+// under it changes — a client on the host running ComfyUI sees exactly that, and
+// reports the anonymous "NetworkError when attempting to fetch resource.". So a
+// file never rides on the request that wakes the server: a cheap GET does the
+// waking, it costs nothing to repeat when the churn cuts it, and the upload
+// starts only once something is answering on the other side. The budget is the
+// front proxy's own start attempt — it holds the request for a minute before it
+// retries the start — plus the wait for a container that answers its healthcheck
+// before it serves HTTP. A server that is simply not running costs this much and
+// no more, which is what every other probe of this module already costs.
+export const SERVER_READY_TIMEOUT_MS = 2 * 60_000;
+
+// Between two wake probes: long enough not to poke a container that is still
+// booting every few milliseconds, short enough that a probe the browser cut is
+// replaced at once.
+const WAKE_RETRY_DELAY_MS = 2_000;
+
+// The upload is sent twice at most. A second cut means the server is not coming
+// up, and the user hears about that instead of watching a progress bar that has
+// nothing behind it.
+const UPLOAD_ATTEMPTS = 2;
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Ask the server for something small until it answers — which starts a stopped
+ * container on the way, the same as any other request would.
+ *
+ * The probe is repeated rather than merely awaited because the answer is not the
+ * only thing that can end it: the socket of the very request that woke the
+ * container is the one the browser is likeliest to drop, at the moment the
+ * container's interfaces appear. A GET is cheap to lose and cheap to send again;
+ * a file is neither.
+ *
+ * Reports whether the server answered within `budgetMs` — callers that cannot
+ * wait the whole budget pass a smaller one.
+ */
+export const wakeServer = async (
+    apiUrl: string,
+    budgetMs = SERVER_READY_TIMEOUT_MS,
+): Promise<boolean> => {
+    const deadline = Date.now() + budgetMs;
+    for (;;) {
+        try {
+            const r = await fetch(apiUrl + '/api/queue', {
+                // A cached 200 would read as a server that is up right now.
+                cache: 'no-store',
+                signal: timedSignal(),
+            });
+            // Anything short of a server failure means something is listening:
+            // an endpoint this deployment does not know answers too, and
+            // spinning on it until the budget ran out would look like a dead
+            // server to the caller and to the user.
+            if (r.status < 500) {
+                return true;
+            }
+        } catch {
+            // The probe's own timeout, or the socket cut under us — both mean
+            // "ask again", as long as there is budget left to ask with.
+        }
+        if (Date.now() >= deadline) {
+            return false;
+        }
+        await sleep(WAKE_RETRY_DELAY_MS);
+    }
+};
+
+// ComfyUI looked at the file and said no. Nothing about a second send changes
+// that, so it is the one failure the upload loop does not repeat.
+class PermanentUploadError extends Error {}
+
+// One send of the file. `sent` is reused, not rebuilt, so every attempt carries
+// the same name and the same bytes.
+const postUpload = async (apiUrl: string, sent: File): Promise<string> => {
+    const formData = new FormData();
+    formData.append('image', sent);
+    const r = await fetch(apiUrl + '/api/upload/image', {
+        method: 'POST',
+        body: formData,
+        signal: timedSignal(),
+    });
+    if (r.status >= 500) {
+        // The proxy answering for a container that is not there yet. The file
+        // says nothing about it; ask again once something is listening.
+        throw new Error(`Upload failed: HTTP ${r.status}`);
+    }
+    const j = await r.json().catch(() => undefined);
+    if (!j?.name) {
+        throw new PermanentUploadError('Upload failed: no name in response');
+    }
+    return j.name;
+};
+
 const viewUrl = (apiUrl: string, filename: string): string => {
     const params = new URLSearchParams();
     params.set('subfolder', '');
@@ -36,6 +131,10 @@ const viewUrl = (apiUrl: string, filename: string): string => {
 // actually sent (renamed) comes back too: callers hand it to `onUpload`
 // callbacks that expect the uploaded name.
 // `name` overrides the generated one (crop dialogs and masks pick their own).
+//
+// The file is sent to a server that is already answering, and once more if the
+// send is cut — see `wakeServer` for why the request that wakes a stopped
+// container is the wrong one to carry a file on.
 export const uploadToInputDir = async (
     file: File,
     apiUrl: string,
@@ -49,18 +148,27 @@ export const uploadToInputDir = async (
             new Date().getTime() + '_' + cleanUploadName(file.name || ''),
         { type: file.type },
     );
-    const formData = new FormData();
-    formData.append('image', sent);
-    const r = await fetch(apiUrl + '/api/upload/image', {
-        method: 'POST',
-        body: formData,
-        signal: timedSignal(),
-    });
-    const j = await r.json();
-    if (!j.name) {
-        throw new Error('Upload failed: no name in response');
+    const deadline = Date.now() + SERVER_READY_TIMEOUT_MS;
+    for (let attempt = 1; ; attempt++) {
+        if (!(await wakeServer(apiUrl, deadline - Date.now()))) {
+            throw new Error('Upload failed: the server is not answering');
+        }
+        try {
+            return { name: await postUpload(apiUrl, sent), file: sent };
+        } catch (e) {
+            if (
+                e instanceof PermanentUploadError ||
+                attempt >= UPLOAD_ATTEMPTS ||
+                Date.now() >= deadline
+            ) {
+                throw e;
+            }
+            // The socket went away with the answer unwritten. Whether the file
+            // itself arrived is unknowable from here — and a duplicate under a
+            // second name costs one entry in a folder that is emptied anyway,
+            // while a file the user believes they uploaded costs the run.
+        }
     }
-    return { name: j.name, file: sent };
 };
 
 export const uploadFile = async (
