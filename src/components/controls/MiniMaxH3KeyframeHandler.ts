@@ -16,6 +16,7 @@ import {
 export type TRefEntry = {
     image?: string;
     video?: string;
+    audio?: string;
     keyframe?: boolean;
     /** Legacy: anchor position in seconds (kept for stored forms). */
     keyframe_position?: number;
@@ -27,26 +28,31 @@ export type TRefEntry = {
 };
 
 export type TKeyframeEntry = {
-    kind: 'image' | 'video';
-    /** Index inside the ref_images / ref_videos form array. */
+    kind: 'image' | 'video' | 'audio';
+    /** Index inside the ref_images / ref_videos / ref_audio form array. */
     index: number;
-    image: NodeRef;
+    /**
+     * The guide's source, read back off the conditioning node: IMAGE frames for
+     * a picture or a clip, AUDIO for a standalone audio row. `MiniMaxH3AddGuide`
+     * takes either, never both.
+     */
+    source: NodeRef;
     /** Guide position in frames. */
     frame: number;
 };
 
 /**
- * Collects the enabled keyframes (from both ref_images and ref_videos), reading
- * the image/video outputs from the reference node's inputs, which are already
- * connected by the ReferenceImages / ReferenceVideos handlers (after all
- * transformations: rescale, resample, trim, etc.). Returns entries sorted by
- * frame.
+ * Collects the enabled keyframes (from ref_images, ref_videos and the standalone
+ * audio rows), reading the outputs back from the reference node's inputs, which
+ * are already connected by the Reference* handlers (after all transformations:
+ * rescale, resample, trim, etc.). Returns entries sorted by frame.
  */
 export const collectKeyframeEntries = (
     api: Workflow,
     images: TRefEntry[],
     videos: TRefEntry[],
     refNodeID: string,
+    audios?: TRefEntry[],
 ): TKeyframeEntry[] => {
     const keyframes: TKeyframeEntry[] = [];
     (images || []).forEach((v, idx) => {
@@ -61,7 +67,7 @@ export const collectKeyframeEntries = (
                 keyframes.push({
                     kind: 'image',
                     index: idx,
-                    image: imageOutput as NodeRef,
+                    source: imageOutput as NodeRef,
                     frame: anchorFrameOf(v),
                 });
             }
@@ -76,7 +82,22 @@ export const collectKeyframeEntries = (
                 keyframes.push({
                     kind: 'video',
                     index: idx,
-                    image: videoOutput as NodeRef,
+                    source: videoOutput as NodeRef,
+                    frame: anchorFrameOf(v),
+                });
+            }
+        }
+    });
+    (audios || []).forEach((v, idx) => {
+        if (v.keyframe && v.audio && !v.skip) {
+            const audioOutput = api[refNodeID].inputs[
+                'ref_audios.ref_audio_' + idx
+            ];
+            if (Array.isArray(audioOutput)) {
+                keyframes.push({
+                    kind: 'audio',
+                    index: idx,
+                    source: audioOutput as NodeRef,
                     frame: anchorFrameOf(v),
                 });
             }
@@ -104,6 +125,11 @@ export const buildKeyframeChain = (
     let currentPositive = basePositive;
     entries.forEach((kf) => {
         const nodeID = getFreeNodeId(api) + '';
+        // `image` and `audio` are the node's two optional sources: a standalone
+        // audio row guides with its soundtrack alone, anchored at the same frame
+        // index and cropped by the node to what is left of the video.
+        const source: Record<string, NodeRef> =
+            kf.kind === 'audio' ? { audio: kf.source } : { image: kf.source };
         api[nodeID] = {
             inputs: {
                 frame_idx: kf.frame,
@@ -111,7 +137,7 @@ export const buildKeyframeChain = (
                 latent: latent,
                 vae: vae,
                 audio_vae: audioVae,
-                image: kf.image,
+                ...source,
             },
             class_type: 'MiniMaxH3AddGuide',
             _meta: { title: 'Add Guide for MiniMax H3' },
@@ -130,14 +156,21 @@ export const buildKeyframeChain = (
  * frames at the same 17-frame-aligned position — the source of the old
  * flashes and duplicated-segment desyncs. Image guides keep their exact
  * position (single-frame guides are valid anywhere); image latents splice one
- * slot. Latent entries additionally VAE-encode the fitted clip into the
- * sampler's AV latent, freeze its slots with a nested noise_mask and splice
- * the clip's soundtrack into the audio stream (see MiniMaxH3LatentAnchor).
+ * slot. Audio rows anchor the audio stream only: their guide is an AddGuide
+ * with nothing but a soundtrack, and their latent region freezes a window of
+ * the stream without spending a video slot. Latent entries additionally
+ * VAE-encode the fitted clip into the sampler's AV latent, freeze its slots
+ * with a nested noise_mask and splice the clip's soundtrack into the audio
+ * stream (see MiniMaxH3LatentAnchor).
+ *
+ * The audio rows come last because the handler digs their wired sources out of
+ * the conditioning node: the `ref_audio` control has to have run before this.
  */
 export const keyframeHandler = (
     api: Workflow,
     images: TRefEntry[],
     videos: TRefEntry[],
+    audios: TRefEntry[],
     control: controlType,
     values?: { length?: number },
 ) => {
@@ -154,8 +187,9 @@ export const keyframeHandler = (
         images,
         videos,
         refNodeID,
+        audios,
     );
-    const latentEntries = collectLatentEntries(images, videos);
+    const latentEntries = collectLatentEntries(images, videos, audios);
 
     // One plan for every flagged entry so guides and latent anchors agree.
     // A guide-only row is in it for that geometry alone — the plan's slot
@@ -180,6 +214,18 @@ export const keyframeHandler = (
                 position: anchorFrameOf(v),
                 trim: 0,
                 latent: true,
+            });
+        }
+    });
+    (audios || []).forEach((v, idx) => {
+        if ((v.keyframe || v.latent) && v.audio && !v.skip) {
+            planEntries.push({
+                kind: 'audio',
+                index: idx,
+                position: anchorFrameOf(v),
+                trim: 0,
+                seconds: v.trim || 0,
+                latent: !!v.latent,
             });
         }
     });
@@ -237,7 +283,7 @@ export const keyframeHandler = (
                 kf.frame = region.guideFrameIndex;
                 const fit = fits?.get(region);
                 if (kf.kind === 'video' && fit) {
-                    kf.image = fit;
+                    kf.source = fit;
                 }
             }
         });

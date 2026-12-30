@@ -33,7 +33,8 @@ export type TReferenceImageRow = {
 export type TReferenceVideoRow = {
     video: string;
     no_audio: boolean;
-    /** Frames of the clip to keep; the anchor fit length it rounds to. */
+    /** Frames of the clip to keep (0 leaves it whole); the anchor fit length it
+     *  rounds to. */
     trim: number;
     /** Take the clip tail instead of its head. */
     last: boolean;
@@ -43,7 +44,14 @@ export type TReferenceVideoRow = {
 
 export type TReferenceAudioRow = {
     audio: string;
+    /** Seconds of the file to keep, 0 = the whole file. */
+    trim?: number;
+    /** Take the file's tail instead of its head. */
+    last?: boolean;
     skip?: boolean;
+    latent?: boolean;
+    keyframe?: boolean;
+    reference?: boolean;
 };
 
 /**
@@ -256,6 +264,12 @@ export const applyReferenceVideos = (
     });
 };
 
+/**
+ * One audio row: load it, cut it to the length the row asked for, and hand it
+ * to the conditioning node. The cut is what the anchor splices, too (see
+ * `anchorAudioRef`), so the window that gets frozen is exactly the stretch the
+ * slider picked — and a row that trimmed nothing reaches the run whole.
+ */
 export const applyReferenceAudios = (
     api: Workflow,
     condNodeId: string,
@@ -271,9 +285,21 @@ export const applyReferenceAudios = (
             class_type: 'LoadAudio',
             _meta: { title: 'Load Audio' },
         };
-        api[condNodeId].inputs['ref_audios.ref_audio_' + idx] = [
-            audioNodeID,
-            0,
-        ];
+        let audio: NodeRef = [audioNodeID, 0];
+        if (row.trim && row.trim > 0) {
+            const trimBase = insertGraph(api, {
+                ':trim_audio': {
+                    inputs: {
+                        start_index: row.last ? -row.trim : 0,
+                        duration: row.trim,
+                        audio,
+                    },
+                    class_type: 'TrimAudioDuration',
+                    _meta: { title: 'Trim Audio' },
+                },
+            });
+            audio = [trimBase + ':trim_audio', 0];
+        }
+        api[condNodeId].inputs['ref_audios.ref_audio_' + idx] = audio;
     });
 };

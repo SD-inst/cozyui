@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { controlType } from '../../redux/config';
 import {
+    anchorAudioLayoutFor,
     anchorFitFrames,
     anchorLayoutFor,
     anchorLengthInfo,
@@ -8,7 +9,12 @@ import {
     applyPass1LatentAnchors,
     collectLatentEntries,
     computeAnchorPlan,
+    snapTrim,
     TAnchorEntry,
+    TRIM_MARKS,
+    TRIM_MIN,
+    TRIM_NONE,
+    TRIM_TOP,
 } from './MiniMaxH3LatentAnchor';
 import { applyLatentUpscale } from './MiniMaxH3LatentUpscaleHandler';
 import { keyframeHandler } from './MiniMaxH3KeyframeHandler';
@@ -120,6 +126,62 @@ describe('computeAnchorPlan', () => {
         expect(plan!.regions[0].guideFrameIndex).toBe(36);
         // End positions land on the very last slot.
         expect(plan!.regions[1].slotStart).toBe(36);
+    });
+
+    it('a standalone audio row freezes an audio window and no video slot', () => {
+        // 24 frames in, two seconds long: a0 = 24·5/3 = 40 slots, 80 slots wide.
+        const plan = computeAnchorPlan(5, [
+            {
+                kind: 'audio',
+                index: 0,
+                position: 24,
+                trim: 0,
+                seconds: 2,
+                latent: true,
+            },
+        ]);
+        const region = plan!.regions[0];
+        expect(region.audio).toEqual([40, 120]);
+        // The audio stream is a second budget: the video latent is untouched,
+        // which is what keeps every video-side chain away from this region.
+        expect(region.slotLen).toBe(0);
+        expect(region.fitFrames).toBe(0);
+        // The hint speaks frames, and 2 s at 24 fps is 48 of them.
+        expect(region.frameStart).toBe(24);
+        expect(region.frameCover).toBe(48);
+        expect(anchorAudioLayoutFor(5, 24, 2)).toEqual({
+            frozenStart: 24,
+            frozenEnd: 71,
+        });
+    });
+
+    it('an untrimmed audio row runs to the end of the stream', () => {
+        const plan = computeAnchorPlan(5, [
+            { kind: 'audio', index: 0, position: 0, trim: 0, latent: true },
+        ]);
+        // The file is longer than the run; the window ends with the stream.
+        expect(plan!.regions[0].audio).toEqual([0, 207]);
+        expect(anchorAudioLayoutFor(5, 0, 0)).toEqual({
+            frozenStart: 0,
+            frozenEnd: 123,
+        });
+    });
+
+    it('an audio window past the end of the stream freezes nothing', () => {
+        // The position slider reaches far past a short run; a window with no
+        // slots left in front of it is dropped rather than wrapping around.
+        const plan = computeAnchorPlan(5, [
+            {
+                kind: 'audio',
+                index: 0,
+                position: 200,
+                trim: 0,
+                seconds: 5,
+                latent: true,
+            },
+        ]);
+        expect(plan!.regions[0].audio).toBeNull();
+        expect(anchorAudioLayoutFor(5, 200, 5)).toBeNull();
     });
 
     it('rejects videos shorter than two temporal chunks', () => {
@@ -236,6 +298,94 @@ describe('anchorPlanProblem', () => {
             params: { a: '0-55', b: '34-72' },
         });
     });
+
+    it('catches two audio anchors fighting for the same slots', () => {
+        // The second file starts 1.5 s in while the first one is still playing
+        // until 2 s; the later splice would silently lose its overlap.
+        const plan = computeAnchorPlan(5, [
+            {
+                kind: 'audio',
+                index: 0,
+                position: 0,
+                trim: 0,
+                seconds: 2,
+                latent: true,
+            },
+            {
+                kind: 'audio',
+                index: 1,
+                position: 36,
+                trim: 0,
+                seconds: 1,
+                latent: true,
+            },
+        ])!;
+        expect(anchorPlanProblem(plan)).toEqual({
+            key: 'anchor_overlap',
+            params: { a: '0-47', b: '36-59' },
+        });
+    });
+
+    it('lets one audio file hand over to the next exactly where it stopped', () => {
+        // Adjacent windows are the layout, not a collision: the audio budget is
+        // a timeline, and a soundtrack may continue where the previous ended.
+        const plan = computeAnchorPlan(5, [
+            {
+                kind: 'audio',
+                index: 0,
+                position: 0,
+                trim: 0,
+                seconds: 2,
+                latent: true,
+            },
+            {
+                kind: 'audio',
+                index: 1,
+                position: 48,
+                trim: 0,
+                seconds: 2,
+                latent: true,
+            },
+        ])!;
+        expect(plan.regions.map((r) => r.audio)).toEqual([
+            [0, 80],
+            [80, 160],
+        ]);
+        expect(anchorPlanProblem(plan)).toBeUndefined();
+    });
+
+    it('freezing the whole audio stream is a layout, not a clip with no room', () => {
+        // Using a recording as the soundtrack one for one is the point of an
+        // audio anchor: the video rule (leave a slot to generate) is the video
+        // budget's, and an audio row spends none of it.
+        const plan = computeAnchorPlan(2, [
+            { kind: 'audio', index: 0, position: 0, trim: 0, latent: true },
+        ])!;
+        expect(plan.regions[0].audio).toEqual([0, 93]);
+        expect(anchorPlanProblem(plan)).toBeUndefined();
+    });
+
+    it('lets an audio anchor and a video anchor coexist', () => {
+        // The video anchor freezes its clip and the audio that comes with it
+        // (frames 0-55, slots 0-94); the audio row starts past that, so the two
+        // budgets stay apart. Two streams, checked apart, each still its own.
+        const plan = computeAnchorPlan(7, [
+            { kind: 'video', index: 0, position: 0, trim: 48, latent: true },
+            {
+                kind: 'audio',
+                index: 0,
+                position: 68,
+                trim: 0,
+                seconds: 3,
+                latent: true,
+            },
+        ])!;
+        expect(plan.regions.map((r) => r.audio)).toEqual([
+            [0, 94],
+            [113, 233],
+        ]);
+        expect(anchorPlanProblem(plan)).toBeUndefined();
+    });
 });
 
 describe('collectLatentEntries', () => {
@@ -249,12 +399,26 @@ describe('collectLatentEntries', () => {
             { video: 'd.mp4', latent: true, trim: 51, keyframe_position: 3 },
             { video: 'e.mp4', latent: true, trim: 51, keyframe_frame: 100 },
         ];
-        const entries = collectLatentEntries(images, videos);
+        const audios: TRefEntry[] = [
+            { audio: 'f.mp3', latent: true, trim: 2, keyframe_frame: 24 },
+            { audio: 'g.mp3', latent: true, skip: true },
+        ];
+        const entries = collectLatentEntries(images, videos, audios);
         expect(entries).toEqual([
             { kind: 'image', index: 1, position: 0, trim: 0, latent: true },
             // legacy seconds fall back to frames
             { kind: 'video', index: 0, position: 72, trim: 51, latent: true },
             { kind: 'video', index: 1, position: 100, trim: 51, latent: true },
+            // An audio row's trim counts seconds, and it keeps them: the plan
+            // reads `seconds`, never `trim`, for this kind.
+            {
+                kind: 'audio',
+                index: 0,
+                position: 24,
+                trim: 0,
+                seconds: 2,
+                latent: true,
+            },
         ]);
     });
 });
@@ -547,6 +711,42 @@ describe('applyPass1LatentAnchors', () => {
         );
         expect(first).toBeTruthy();
     });
+    it('splices a standalone audio row without touching the video stream', () => {
+        const api = makeApi();
+        api['105:104'].inputs['ref_audios.ref_audio_0'] = ['320', 0];
+        const entries = collectLatentEntries([], [], [
+            { audio: 'song.mp3', latent: true, trim: 2, keyframe_frame: 24 },
+        ]);
+        const plan = computeAnchorPlan(5, entries)!;
+        applyPass1LatentAnchors(api, control, plan, entries);
+
+        // No frames to fit, encode or splice: only the audio stream is touched.
+        expect(findNodes(api, 'ReplaceVideoLatentFrames').length).toBe(0);
+        expect(findNodes(api, 'ImageExpandBatch+').length).toBe(0);
+        expect(findNodes(api, 'VAEEncode').length).toBe(0);
+
+        // Window [40, 120): the untouched head, the encoded two seconds, the
+        // untouched tail — and the stream comes out the length it went in.
+        const grabs = findNodes(api, 'TrimAudioDuration');
+        expect(grabs[0].inputs.start_index).toBe(0);
+        expect(grabs[0].inputs.duration).toBeCloseTo(2);
+        expect(audioStreamSlots(api, plan.audioSlots)).toBe(207);
+        const composite = findNodes(api, 'MaskComposite');
+        expect(composite.length).toBe(1);
+        expect(composite[0].inputs.x).toBe(40);
+        expect(
+            findNodes(api, 'SolidMask').some((n) => n.inputs.width === 80),
+        ).toBe(true);
+
+        // The video mask stays all-denoise: nothing is frozen there.
+        const segments = findNodes(api, 'EmptyImage');
+        expect(segments.map((n) => n.inputs.batch_size)).toEqual([37]);
+        expect(segments[0].inputs.color).toBe(0xffffff);
+        expect(api['105:14'].inputs.latent_image).toEqual([
+            expect.stringContaining(':concat'),
+            0,
+        ]);
+    });
 });
 
 describe('applyLatentUpscale — anchor re-application', () => {
@@ -588,6 +788,39 @@ describe('applyLatentUpscale — anchor re-application', () => {
         expect(concat[0].inputs.audio_latent[0]).toContain(':amask');
         expect(findNodes(api, 'SetLatentNoiseMask').length).toBe(2);
     });
+
+    it('re-splices a standalone audio anchor onto the upscaled stream', () => {
+        // The upscale pass drops the mask, so the audio window has to come back
+        // too — and it comes back alone, with no video chain rebuilt for it.
+        const api = makeApi();
+        api['105:104'].inputs['ref_audios.ref_audio_0'] = ['320', 0];
+        applyLatentUpscale(
+            api,
+            { enabled: true, megapixels: 1, steps: 3, sampler: 'er_sde', seed: 1 },
+            {
+                ...control,
+                video_vae_decode_node_id: '105:10',
+                audio_vae_decode_node_id: '105:23',
+            },
+            {
+                refAudios: [
+                    { audio: 'song.mp3', latent: true, trim: 2, keyframe_frame: 24 },
+                ],
+                aspectRatio: '16:9 (Widescreen)',
+                baseMP: 0.4,
+                targetMP: 1,
+                length: 5,
+            },
+        );
+
+        expect(findNodes(api, 'ReplaceVideoLatentFrames').length).toBe(0);
+        expect(findNodes(api, 'VAEEncodeAudio').length).toBe(1);
+        const concat = findNodes(api, 'LTXVConcatAVLatent');
+        expect(concat[0].inputs.audio_latent[0]).toContain(':amask');
+        expect(concat[0].inputs.video_latent[0]).toContain(':vmask');
+        const composite = findNodes(api, 'MaskComposite');
+        expect(composite[0].inputs.x).toBe(40);
+    });
 });
 
 describe('UI hint helpers', () => {
@@ -605,6 +838,28 @@ describe('UI hint helpers', () => {
         [1, 17, 22, 30, 34, 51, 68].forEach((trim) =>
             expect(anchorFitFrames(trim)).toBeGreaterThanOrEqual(trim),
         );
+    });
+
+    it('snapTrim keeps the slider on what the row can be cut to', () => {
+        // Off stays off — that is the whole clip reaching the run.
+        expect(snapTrim(0)).toBe(TRIM_NONE);
+        expect(snapTrim(-5)).toBe(TRIM_NONE);
+        // Anything else lands on a rung, which is the length the row is cut to,
+        // so the number on the slider is the number of frames frozen.
+        expect(snapTrim(1)).toBe(TRIM_MIN);
+        expect(snapTrim(17)).toBe(TRIM_MIN);
+        expect(snapTrim(30)).toBe(39);
+        expect(snapTrim(34)).toBe(39);
+        expect(snapTrim(720)).toBe(TRIM_TOP);
+        expect(snapTrim(5000)).toBe(TRIM_TOP);
+        // A rung fed back in is stable, so the slider walks the ladder one step
+        // at a time from the first one.
+        TRIM_MARKS.forEach((mark) =>
+            expect(snapTrim(mark.value)).toBe(mark.value),
+        );
+        expect(TRIM_MARKS[0]).toEqual({ value: TRIM_NONE });
+        expect(TRIM_MARKS[1]).toEqual({ value: TRIM_MIN });
+        expect(TRIM_MARKS.at(-1)).toEqual({ value: TRIM_TOP });
     });
 
     it('anchorLengthInfo mirrors the graph length math', () => {
@@ -659,7 +914,7 @@ describe('keyframeHandler — shared fit chain and grid-snapped guides', () => {
         ];
         api['105:104'].inputs['ref_images.ref_image_0'] = ['299', 0];
 
-        keyframeHandler(api, images, videos, control, { length: 5 });
+        keyframeHandler(api, images, videos, [], control, { length: 5 });
 
         const guides = findNodes(api, 'MiniMaxH3AddGuide');
         expect(guides.length).toBe(2);
@@ -700,7 +955,7 @@ describe('keyframeHandler — shared fit chain and grid-snapped guides', () => {
         ];
         api['105:104'].inputs['ref_videos.ref_video_1'] = ['301', 0];
 
-        keyframeHandler(api, [], videos, control, { length: 2 });
+        keyframeHandler(api, [], videos, [], control, { length: 2 });
 
         expect(findNodes(api, 'MiniMaxH3AddGuide').length).toBe(2);
         // Nothing was frozen: the sampler still gets the conditioning node's
@@ -720,9 +975,56 @@ describe('keyframeHandler — shared fit chain and grid-snapped guides', () => {
                         keyframe_frame: 0,
                     },
                 ],
+                [],
                 control,
                 { length: 2 },
             ),
         ).toThrow('anchor_no_room');
+    });
+
+    it('a standalone audio row guides with its soundtrack alone', () => {
+        // AddGuide's second source: a file anchored at a frame index, cropped by
+        // the node to what is left of the video, with no frames to encode.
+        const api = makeApi();
+        api['105:104'].inputs['ref_audios.ref_audio_0'] = ['320', 0];
+        const audios: TRefEntry[] = [
+            { audio: 'voice.mp3', keyframe: true, keyframe_frame: 48 },
+        ];
+
+        keyframeHandler(api, [], [], audios, control, { length: 5 });
+
+        const guides = findNodes(api, 'MiniMaxH3AddGuide');
+        expect(guides.length).toBe(1);
+        expect(guides[0].inputs.audio).toEqual(['320', 0]);
+        expect(guides[0].inputs.image).toBeUndefined();
+        // The audio grid has no chunk lattice to snap to, so the frame the user
+        // asked for is the frame the node is given.
+        expect(guides[0].inputs.frame_idx).toBe(48);
+        // A guide alone freezes nothing.
+        expect(api['105:14'].inputs.latent_image).toEqual(['105:104', 1]);
+    });
+
+    it('an audio anchor and an audio guide of one row agree on the position', () => {
+        const api = makeApi();
+        api['105:104'].inputs['ref_audios.ref_audio_0'] = ['320', 0];
+        const audios: TRefEntry[] = [
+            {
+                audio: 'voice.mp3',
+                keyframe: true,
+                latent: true,
+                trim: 2,
+                keyframe_frame: 24,
+            },
+        ];
+
+        keyframeHandler(api, [], [], audios, control, { length: 5 });
+
+        expect(findNodes(api, 'MiniMaxH3AddGuide')[0].inputs.frame_idx).toBe(24);
+        // Same window the guide is conditioning towards: [40, 120) frozen.
+        expect(findNodes(api, 'MaskComposite')[0].inputs.x).toBe(40);
+        expect(api['105:14'].inputs.latent_image).toEqual([
+            expect.stringContaining(':concat'),
+            0,
+        ]);
     });
 });

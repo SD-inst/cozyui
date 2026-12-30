@@ -161,6 +161,7 @@ const STEPS_SIGMAS: Record<number, string> = {
 export type TSecondGuiderValues = {
     refImages?: TRefEntry[];
     refVideos?: TRefEntry[];
+    refAudios?: TRefEntry[];
     firstFrame?: string;
     lastFrame?: string;
     /** The form's aspect ratio (e.g. "16:9 (Widescreen)"). */
@@ -481,6 +482,7 @@ export const applyLatentUpscale = (
     const latentEntries = collectLatentEntries(
         values.refImages,
         values.refVideos,
+        values.refAudios,
     );
     if (latentEntries.length && control.node_id && control.vae_node_id) {
         const plan = computeAnchorPlan(
@@ -531,7 +533,12 @@ export const applyLatentUpscale = (
                 if (!region.audio) {
                     return;
                 }
-                const ref = anchorAudioRef(api, refNodeID, region.index);
+                const ref = anchorAudioRef(
+                    api,
+                    refNodeID,
+                    region.index,
+                    region.kind === 'audio' ? 'audio' : 'video',
+                );
                 if (ref) {
                     audioSources.set(region, ref);
                 }

@@ -27,15 +27,16 @@ export const keepsReference = (entry: TRefEntry): boolean =>
  * reads the reference inputs back: both sampling passes dig the anchor source
  * out of the conditioning node (`anchorSourceRef` / `anchorAudioRef`), so the
  * clip stays reachable while it is being encoded and is absent only from what
- * the model is finally given. The LoadVideo / LoadImage chain survives either
- * way — the anchor fit chain consumes it — so the file preflight still counts
- * the upload as used.
+ * the model is finally given. The LoadVideo / LoadImage / LoadAudio chain
+ * survives either way — the anchor chain consumes it — so the file preflight
+ * still counts the upload as used.
  */
 export const applyReferenceWiring = (
     api: Workflow,
     control: controlType,
     images: TRefEntry[],
     videos: TRefEntry[],
+    audios?: TRefEntry[],
 ): void => {
     const node = control.cond_node_id ? api[control.cond_node_id] : undefined;
     if (!node) {
@@ -52,5 +53,10 @@ export const applyReferenceWiring = (
         }
         delete node.inputs['ref_videos.ref_video_' + index];
         delete node.inputs['ref_video_audios.ref_video_audio_' + index];
+    });
+    (audios || []).forEach((entry, index) => {
+        if (!keepsReference(entry)) {
+            delete node.inputs['ref_audios.ref_audio_' + index];
+        }
     });
 };

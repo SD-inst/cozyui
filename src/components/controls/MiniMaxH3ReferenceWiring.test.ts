@@ -123,3 +123,59 @@ describe('applyReferenceWiring', () => {
         expect(wired(api)).toEqual(before);
     });
 });
+
+describe('applyReferenceWiring — standalone audio rows', () => {
+    const apiWithAudio = (): Record<string, any> => ({
+        '105:104': {
+            class_type: 'MiniMaxH3ReferenceToVideo',
+            inputs: {
+                prompt: 'p',
+                'ref_audios.ref_audio_0': ['400', 0],
+                'ref_audios.ref_audio_1': ['401', 0],
+                'ref_audios.ref_audio_2': ['402', 0],
+            },
+        },
+        // The LoadAudio chain stays: the anchor splice reads it back.
+        '400': { class_type: 'LoadAudio', inputs: { audio: 'a.mp3' } },
+    });
+
+    it('drops the file that only anchors, keeps the one that is asked for', () => {
+        const api = apiWithAudio();
+        applyReferenceWiring(api, control, [], [], [
+            { audio: 'a.mp3', latent: true },
+            { audio: 'b.mp3', latent: true, reference: true },
+            { audio: 'c.mp3' },
+        ]);
+        expect(wired(api)).toEqual([
+            'ref_audios.ref_audio_1',
+            'ref_audios.ref_audio_2',
+        ]);
+    });
+
+    it('drops the file of a keyframe-only row too', () => {
+        // The guide already hands the soundtrack to the model, and the chat
+        // drops the row by the same rule, so the two halves cannot disagree.
+        const api = apiWithAudio();
+        applyReferenceWiring(api, control, [], [], [
+            { audio: 'a.mp3', keyframe: true },
+            { audio: 'b.mp3' },
+        ]);
+        // Row 2 has no form row at all, so nothing is claimed over it.
+        expect(wired(api)).toEqual([
+            'ref_audios.ref_audio_1',
+            'ref_audios.ref_audio_2',
+        ]);
+    });
+
+    it('is a no-op for audio rows that were never wired', () => {
+        const api = apiWithAudio();
+        delete api['105:104'].inputs['ref_audios.ref_audio_2'];
+        const before = wired(api);
+        applyReferenceWiring(api, control, [], [], [
+            { audio: 'a.mp3' },
+            { audio: 'b.mp3' },
+            { audio: '', skip: true, latent: true },
+        ]);
+        expect(wired(api)).toEqual(before);
+    });
+});

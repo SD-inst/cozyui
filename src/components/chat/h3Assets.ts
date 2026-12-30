@@ -148,7 +148,10 @@ export const buildH3AssetLines = (
     });
     const audioField = assets.audios as string;
     rowsOf(values, assets.audios).forEach((row, idx) => {
-        if (!row?.audio || row.skip) {
+        // Same rule as the pictures and the clips: a row that only anchors is
+        // handed to the sampler and never enters the encoder's presentation, so
+        // it owns no label — and `resolveAttachments` does not attach it either.
+        if (!row?.audio || row.skip || !keepsReference(row)) {
             return;
         }
         // The description counts these files itself — "audio file 1" — and the

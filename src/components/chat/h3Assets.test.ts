@@ -147,6 +147,30 @@ describe('buildH3AssetMapping', () => {
         expect(attachments.map((a) => a.filename)).toEqual(['kept.png']);
     });
 
+    it('numbers an anchored audio row out of the run', () => {
+        const values = task({
+            ref_videos: [{ video: 'v.mp4', no_audio: true }],
+            ref_audio: [
+                { audio: 'bed.mp3', latent: true },
+                { audio: 'voice.mp3' },
+            ],
+        });
+        // The file frozen into the latent never enters the presentation, so it
+        // owns no label and shifts no number: the file after it is still the
+        // first audio of the description.
+        expect(
+            resolveAttachments(fields, values, { supportsAudio: true })
+                .filter((a) => a.kind === 'audio')
+                .map((a) => a.filename),
+        ).toEqual(['voice.mp3']);
+        expect(mapping(values)).toBe(
+            [
+                '// mapping:',
+                '// <Audio 1> = audio file 1 of the description',
+            ].join('\n'),
+        );
+    });
+
     it('declares no subject for a mod', () => {
         expect(
             mapping({ refmods: [{ id: 'mod-1' }, { id: 'mod-2' }] }),

@@ -203,4 +203,36 @@ describe('applyReferenceAudios', () => {
         ]);
         expect(idsOf(api, 'LoadAudio').length).toBe(1);
     });
+
+    it('cuts a trimmed row to the seconds it asked for', () => {
+        const api = makeApi();
+        applyReferenceAudios(api, COND, [{ audio: 'a.mp3', trim: 12.5 }]);
+
+        const [trim] = idsOf(api, 'TrimAudioDuration');
+        expect(api[trim].inputs.duration).toBe(12.5);
+        expect(api[trim].inputs.start_index).toBe(0);
+        // The anchor digs this same cut-out back out of the conditioning node,
+        // so what is wired is exactly the stretch that gets frozen.
+        expect(api[COND].inputs['ref_audios.ref_audio_0']).toEqual([trim, 0]);
+    });
+
+    it('takes the tail of the file when the row reads from the end', () => {
+        const api = makeApi();
+        applyReferenceAudios(api, COND, [
+            { audio: 'a.mp3', trim: 5, last: true },
+        ]);
+        const [trim] = idsOf(api, 'TrimAudioDuration');
+        expect(api[trim].inputs.start_index).toBe(-5);
+        expect(api[trim].inputs.duration).toBe(5);
+    });
+
+    it('leaves the file whole when trim is off', () => {
+        const api = makeApi();
+        applyReferenceAudios(api, COND, [{ audio: 'a.mp3', trim: 0 }]);
+        expect(idsOf(api, 'TrimAudioDuration').length).toBe(0);
+        expect(api[COND].inputs['ref_audios.ref_audio_0']).toEqual([
+            idsOf(api, 'LoadAudio')[0],
+            0,
+        ]);
+    });
 });

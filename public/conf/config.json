@@ -4052,6 +4052,7 @@
                     "id": "handle",
                     "node_id": "105:104",
                     "set_field": "image",
+                    "order": 90,
                     "max": 9
                 },
             "ref_videos": {
@@ -4063,12 +4064,14 @@
                 "sampler_node_id": "105:14",
                 "resolution_node_id": "115",
                 "set_field": "video",
+                "order": 95,
                 "max": 3
             },
                 "ref_audio": {
                     "id": "handle",
                     "node_id": "105:104",
                     "set_field": "audio",
+                    "order": 91,
                     "max": 3
                 },
                 "aspect_ratio": {

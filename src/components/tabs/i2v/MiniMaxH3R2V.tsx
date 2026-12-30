@@ -50,12 +50,16 @@ import {
     TReferenceVideoRow,
 } from '../../controls/MiniMaxH3ReferenceRows';
 import {
+    anchorAudioLayoutFor,
     anchorLayoutFor,
     anchorLengthInfo,
+    AUDIO_TRIM_MAX,
     FPS,
     KEYFRAME_MAX_FRAME,
+    snapTrim,
+    TRIM_MARKS,
     TRIM_MAX,
-    TRIM_MIN,
+    TRIM_NONE,
     TRIM_STEP,
 } from '../../controls/MiniMaxH3LatentAnchor';
 import { MiniMaxH3LoopSetup } from './MiniMaxH3LoopSetup';
@@ -115,11 +119,19 @@ const imageValue = {
     reference: false,
     keyframe_frame: 0,
 };
-const audioValue = { audio: '' };
+const audioValue = {
+    audio: '',
+    trim: 0,
+    last: false,
+    keyframe: false,
+    latent: false,
+    reference: false,
+    keyframe_frame: 0,
+};
 const videoValue = {
     video: '',
     no_audio: false,
-    trim: TRIM_MIN,
+    trim: TRIM_NONE,
     last: false,
     keyframe: false,
     latent: false,
@@ -127,12 +139,66 @@ const videoValue = {
     keyframe_frame: 0,
 };
 
+/**
+ * The reference-row trim. Off (`0`) the clip reaches the run whole: nothing is
+ * cut, which is what a row used as a plain reference wants. Every other value
+ * is a rung of the ladder the VAE freezes as it is, and a value typed into the
+ * number box is snapped to one on the way in, so the number on the slider is
+ * the number of frames the anchor holds.
+ */
+const TrimInput = ({ name, label }: { name: string; label: string }) => {
+    const tr = useTranslate();
+    const { setValue } = useFormContext();
+    const value = useWatch({ name, defaultValue: TRIM_NONE });
+    return (
+        <LengthInput
+            name={name}
+            label={label}
+            min={TRIM_NONE}
+            max={TRIM_MAX}
+            step={TRIM_STEP}
+            marks={TRIM_MARKS}
+            fps={FPS}
+            defaultValue={TRIM_NONE}
+            hint={value > 0 ? '' : tr('controls.trim_off')}
+            onChange={(next: number) =>
+                setValue(name, snapTrim(next), { shouldDirty: true })
+            }
+            sx={{ minWidth: 200, flex: 1 }}
+        />
+    );
+};
+
+/**
+ * The trim of an audio row, in the seconds its own file is measured in. Audio
+ * has no chunk ladder for a slider to walk, so this one is free; off, the file
+ * reaches the run whole.
+ */
+const AudioTrimInput = ({ name }: { name: string }) => {
+    const tr = useTranslate();
+    const value = useWatch({ name, defaultValue: 0 });
+    return (
+        <SliderInput
+            name={name}
+            label='trim'
+            min={0}
+            max={AUDIO_TRIM_MAX}
+            step={0.25}
+            defaultValue={0}
+            hint={value > 0 ? '' : tr('controls.trim_off')}
+            sx={{ minWidth: 200, flex: 1 }}
+        />
+    );
+};
+
 const KeyframeControl = ({
     name,
     video = false,
+    audio = false,
 }: {
     name: string;
     video?: boolean;
+    audio?: boolean;
 }) => {
     const tr = useTranslate();
     const frameName = name.replace(/\.keyframe$/, '.keyframe_frame');
@@ -146,6 +212,13 @@ const KeyframeControl = ({
     const layout =
         video && (enabled || latent)
             ? anchorLayoutFor(length, frame, trim)
+            : null;
+    const audioLayout =
+        // Only the latent anchor has a bounded span to state: the node crops an
+        // audio guide to whatever is left of the video, so a guide reaches from
+        // its frame to the end and has no last frame to name.
+        audio && latent
+            ? anchorAudioLayoutFor(length, frame, trim)
             : null;
     return (
         <Box>
@@ -179,6 +252,14 @@ const KeyframeControl = ({
                               start: layout.guideStart,
                               end: layout.guideEnd,
                           })}
+                </Typography>
+            )}
+            {audioLayout && (
+                <Typography variant='caption' color='text.secondary'>
+                    {tr('controls.anchor_frozen', {
+                        start: audioLayout.frozenStart,
+                        end: audioLayout.frozenEnd,
+                    })}
                 </Typography>
             )}
         </Box>
@@ -287,6 +368,12 @@ const ReferenceAudio = ({ name }: { name: string }) => {
             targetFieldName='audio'
         >
             <FileUpload name='audio' label='audio' type={UploadType.AUDIO} />
+            <Box display='flex' flexWrap='wrap' alignItems='center' gap={4}>
+                <AudioTrimInput name='trim' />
+                <ToggleInput name='last' label='ref_last' sx={{ mt: 1 }} />
+            </Box>
+            <KeyframeControl name='keyframe' audio />
+            <ReferenceControl name='reference' />
         </ArrayInput>
     );
 };
@@ -304,10 +391,15 @@ const ReferenceVideos = ({ name }: { name: string }) => {
                 megapixels: getValues('ref_megapixels') || 1,
             });
 
+            // The anchor machinery digs every reference source back out of the
+            // conditioning node — pictures, clips and standalone audio alike —
+            // so it runs at the end of the three reference controls, whose
+            // `order` puts the images and the audio ahead of this one.
             keyframeHandler(
                 api,
                 getValues('ref_images') || [],
                 getValues('ref_videos') || [],
+                getValues('ref_audio') || [],
                 control,
                 { length: getValues('length') },
             );
@@ -327,25 +419,8 @@ const ReferenceVideos = ({ name }: { name: string }) => {
             <UseResolutionButton name='video' />
             <ToggleInput name='no_audio' label='no_audio' />
             <Box display='flex' flexWrap='wrap' alignItems='center' gap={4}>
-                <LengthInput
-                    name='trim'
-                    label='ref_video_trim'
-                    // Every value on this ladder is a length the VAE can freeze
-                    // as it is (17m+5 frames), so the number here is the number
-                    // of frames the anchor holds — and the number to cut when
-                    // joining the clips.
-                    min={TRIM_MIN}
-                    max={TRIM_MAX}
-                    fps={FPS}
-                    defaultValue={TRIM_MIN}
-                    step={TRIM_STEP}
-                    sx={{ minWidth: 200, flex: 1 }}
-                />
-                <ToggleInput
-                    name='last'
-                    label='ref_video_last'
-                    sx={{ mt: 1 }}
-                />
+                <TrimInput name='trim' label='ref_video_trim' />
+                <ToggleInput name='last' label='ref_last' sx={{ mt: 1 }} />
             </Box>
             <KeyframeControl name='keyframe' video />
             <ReferenceControl name='reference' />
@@ -425,6 +500,7 @@ const ReferenceWiring = () => {
                 control,
                 getValues('ref_images') || [],
                 getValues('ref_videos') || [],
+                getValues('ref_audio') || [],
             );
         },
     );

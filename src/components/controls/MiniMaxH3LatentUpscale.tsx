@@ -31,6 +31,7 @@ export const MiniMaxH3LatentUpscale = ({
         applyLatentUpscale(api, value, control, {
             refImages: getValues('ref_images'),
             refVideos: getValues('ref_videos'),
+            refAudios: getValues('ref_audio'),
             firstFrame: getValues('first_frame'),
             lastFrame: getValues('last_frame'),
             aspectRatio: getValues('aspect_ratio'),

@@ -17,7 +17,13 @@ export type SliderInputProps = {
     hint?: string;
     name: string;
     label?: string;
-} & SliderProps;
+    /**
+     * Writes the field with the number the user landed on. The slider and the
+     * number box both arrive here with a plain number, which is what lets a
+     * control snap it before it reaches the form.
+     */
+    onChange?: (value: number) => void;
+} & Omit<SliderProps, 'onChange'>;
 
 export const SliderInputBase = ({
     name,
@@ -28,7 +34,7 @@ export const SliderInputBase = ({
     label,
     ...props
 }: SliderInputProps & {
-    onChange: (...event: any[]) => void;
+    onChange: (value: number) => void;
     value: number;
 }) => {
     const [edit, setEdit] = useState(false);
@@ -83,7 +89,8 @@ export const SliderInputBase = ({
             <Slider
                 valueLabelDisplay='auto'
                 value={value}
-                onChange={(_, v) => onChange(v)}
+                // Never a range slider: the field holds one number.
+                onChange={(_, v) => onChange(v as number)}
                 aria-label={sliderLabel}
                 {...props}
             />

@@ -12,6 +12,11 @@ import type { TRefEntry } from './MiniMaxH3KeyframeHandler';
  * region: the sampler blends it back at every step, so the model never has to
  * "understand" an end-clip it was not trained on.
  *
+ * A standalone audio row anchors the audio stream alone: it spends no video
+ * slot, and what it freezes is the window of its own file at the position it
+ * was asked for — which is how a recording becomes the soundtrack of the run
+ * one for one.
+ *
  * Temporal alignment (the whole point of the slot math below):
  * - the H3 video VAE chunks time at 17 pixel frames (token_drop 3 only at the
  *   very end), so a full-video latent of F = 17M+5 frames has T = 5M+2 slots
@@ -28,8 +33,8 @@ import type { TRefEntry } from './MiniMaxH3KeyframeHandler';
  *   resamples to the audio VAE's 32 kHz and quantizes to ceil(40·s) slots).
  *   Masking plain zero audio slots instead is wrong: the audio latent space
  *   is mean/std-normalized, so a zero latent decodes to a faint hum, not to
- *   silence. Regions without a connected `ref_video_audios` are left fully
- *   denoised rather than frozen.
+ *   silence. Regions without a connected `ref_video_audios` / `ref_audios` are
+ *   left fully denoised rather than frozen.
  */
 
 /** The frame rate every reference row is resampled to, so frames and seconds
@@ -47,14 +52,34 @@ const AUDIO_VAE_RATIO = 5 / 3;
 const SLOT_MASK_SIZE = 8;
 
 /**
- * The reference-row trim ladder. Every value on it is a length the VAE can
- * freeze as it is (17m+5 frames), so the number on the slider is the number of
- * frames the anchor holds — and the number to cut when joining the clips. The
- * loop setup sizes its overlap on this same ladder for exactly that reason.
+ * The reference-row trim ladder. Every non-zero value on it is a length the VAE
+ * can freeze as it is (17m+5 frames), so the number on the slider is the number
+ * of frames the anchor holds — and the number to cut when joining the clips.
+ * The loop setup sizes its overlap on this same ladder for exactly that reason.
  */
 export const TRIM_MIN = CHUNK + 5;
 export const TRIM_STEP = CHUNK;
 export const TRIM_MAX = 720;
+
+/** The top rung the ladder reaches: `TRIM_MAX` itself is not a `17m+5`. */
+export const TRIM_TOP =
+    TRIM_MIN + Math.floor((TRIM_MAX - TRIM_MIN) / TRIM_STEP) * TRIM_STEP;
+
+/**
+ * No trim at all: the row is not cut, so the clip reaches the run whole. An
+ * anchor of such a row still freezes a region — `anchorFitFrames(0)`, one
+ * chunk, taken from the end the `last` toggle picks — because freezing nothing
+ * is not what an anchor row is for; what stays whole is the reference it
+ * carries.
+ */
+export const TRIM_NONE = 0;
+
+/**
+ * The longest audio trim the slider offers, in seconds: twice the longest run
+ * the tab can render, so a longer recording can always be cut to a window that
+ * covers it. A window past the end of the stream is cut off, never wrapped.
+ */
+export const AUDIO_TRIM_MAX = 60;
 
 /** The last position the keyframe position slider offers. A region whose span
  *  reaches the last frame runs flush with the video end (see `computeAnchorPlan`),
@@ -63,13 +88,19 @@ export const TRIM_MAX = 720;
 export const KEYFRAME_MAX_FRAME = 735;
 
 export type TAnchorEntry = {
-    kind: 'image' | 'video';
-    /** Index inside the ref_images / ref_videos form array. */
+    kind: 'image' | 'video' | 'audio';
+    /** Index inside the ref_images / ref_videos / ref_audio form array. */
     index: number;
     /** Anchor position in frames (the `keyframe_frame` field). */
     position: number;
     /** Trimmed source length in frames (the `trim` field, 0 = full clip). */
     trim: number;
+    /**
+     * Audio rows only: the length of the window to freeze, in seconds (the
+     * `trim` field of those rows, which counts seconds, not frames). Zero or
+     * missing runs the window to the end of the stream.
+     */
+    seconds?: number;
     /** The row's `latent` toggle: its region is spliced into the sampler
      *  latent and its slots frozen. A guide-only row still contributes
      *  geometry — the guide and the latent anchor of one row have to agree on
@@ -79,23 +110,28 @@ export type TAnchorEntry = {
 };
 
 export type TAnchorRegion = {
-    kind: 'image' | 'video';
+    kind: 'image' | 'video' | 'audio';
     index: number;
     /** Whether the row asked for the latent anchor (`TAnchorEntry.latent`).
      *  Only such regions freeze slots, so only they spend the latent budget
      *  `anchorPlanProblem` enforces. */
     latent: boolean;
-    /** First latent slot to replace. */
+    /** First latent slot to replace. Audio regions spend no video slot at all,
+     *  which is what `slotLen: 0` says — and what makes every video-side chain
+     *  skip them. */
     slotStart: number;
     /** Number of latent slots replaced. */
     slotLen: number;
     /** Anchor clip length in frames, always 17m+5 for videos (shared by the
-     *  AddGuide and the latent splice, cut to exactly this many frames). */
+     *  AddGuide and the latent splice, cut to exactly this many frames). Zero
+     *  for audio regions, which have no frames to fit. */
     fitFrames: number;
     /** Frame index handed to MiniMaxH3AddGuide: snapped to a 17-frame chunk
      *  boundary (end-aligned for flush regions) — matching the trained grid;
      *  core AddGuide accepts any index, which is what produced the flashes
-     *  and the clip duplication when the two mechanisms disagreed. */
+     *  and the clip duplication when the two mechanisms disagreed. Audio
+     *  regions have no chunk grid to snap to, so they keep the position as
+     *  asked for. */
     guideFrameIndex: number;
     /** The region runs flush to the last latent slot (end anchor). It also
      *  decides which end of the reference row supplies the clip: tail for a
@@ -104,7 +140,9 @@ export type TAnchorRegion = {
     /** First pixel frame covered (audio window computation). */
     frameStart: number;
     /** Pixel frames covered — always equal to `fitFrames`, so the number the
-     *  user sized is the number that gets frozen. */
+     *  user sized is the number that gets frozen. An audio region covers no
+     *  frames of its own: this is the frame span its window amounts to, which
+     *  is what the UI hint and the overlap message name. */
     frameCover: number;
     /** Audio latent slots to freeze ([a0, a1)), null for single images. */
     audio: [number, number] | null;
@@ -134,6 +172,29 @@ export const anchorFitFrames = (trim: number, maxChunks = Infinity): number => {
     const chunks = Math.min(maxChunks, Math.max(1, Math.round(trimFrames / CHUNK)));
     return CHUNK * chunks + 5;
 };
+
+/**
+ * The trim values the reference-row slider offers: `TRIM_NONE` first — the clip
+ * reaches the run as it is — then the `17m+5` ladder the VAE freezes as it is.
+ */
+export const TRIM_MARKS: { value: number }[] = [
+    { value: TRIM_NONE },
+    ...Array.from(
+        { length: (TRIM_TOP - TRIM_MIN) / TRIM_STEP + 1 },
+        (_, rung) => ({ value: TRIM_MIN + rung * TRIM_STEP }),
+    ),
+];
+
+/**
+ * Snaps what the user asked for to what the row can really be cut to, so the
+ * number on the slider is the number of frames the anchor holds: `TRIM_NONE`
+ * stays off, anything else becomes the fit length the row is cut to (the same
+ * `anchorFitFrames` the graph works from), never past the top rung.
+ */
+export const snapTrim = (frames: number): number =>
+    !frames || frames <= TRIM_NONE
+        ? TRIM_NONE
+        : Math.min(TRIM_TOP, anchorFitFrames(frames));
 
 /**
  * The real video length for a `length` (seconds) slider value: snapped to the
@@ -200,6 +261,31 @@ export const anchorLayoutFor = (
     };
 };
 
+/**
+ * The frame span an audio row's frozen window covers, for the UI hint, or null
+ * when the position leaves no room in the stream. The window itself is counted
+ * in audio slots (40 a second); the hint speaks frames, so an audio row and a
+ * video row are read against the same ruler. An untrimmed row runs to the end
+ * of the stream, whatever the length of its file is.
+ */
+export const anchorAudioLayoutFor = (
+    lengthSeconds: number,
+    position: number,
+    seconds: number,
+): { frozenStart: number; frozenEnd: number } | null => {
+    const plan = computeAnchorPlan(lengthSeconds, [
+        { kind: 'audio', index: 0, position, trim: 0, seconds, latent: true },
+    ]);
+    const region = plan?.regions[0];
+    if (!region || !region.audio) {
+        return null;
+    }
+    return {
+        frozenStart: region.frameStart,
+        frozenEnd: region.frameStart + region.frameCover - 1,
+    };
+};
+
 export const computeAnchorPlan = (
     lengthSeconds: number,
     entries: TAnchorEntry[],
@@ -216,6 +302,33 @@ export const computeAnchorPlan = (
     const regions: TAnchorRegion[] = [];
     entries.forEach((entry) => {
         const positionFrames = entry.position;
+        if (entry.kind === 'audio') {
+            // The audio stream has no chunk phase to line up with, so the
+            // window sits where it was asked for. It runs to the end of the
+            // stream when the row trimmed nothing, and any overshoot past that
+            // end is cut off here rather than left for the splice to discover.
+            const a0 = Math.round(positionFrames * AUDIO_VAE_RATIO);
+            const wanted =
+                entry.seconds && entry.seconds > 0
+                    ? Math.ceil(entry.seconds * AUDIO_LATENT_FPS)
+                    : audioSlots;
+            const a1 = Math.min(audioSlots, a0 + wanted);
+            const window = a1 > a0 ? ([a0, a1] as [number, number]) : null;
+            regions.push({
+                kind: 'audio',
+                index: entry.index,
+                latent: entry.latent,
+                slotStart: 0,
+                slotLen: 0,
+                fitFrames: 0,
+                guideFrameIndex: positionFrames,
+                flush: false,
+                frameStart: positionFrames,
+                frameCover: window ? Math.round((a1 - a0) / AUDIO_VAE_RATIO) : 0,
+                audio: window,
+            });
+            return;
+        }
         if (entry.kind === 'image') {
             const slotStart =
                 positionFrames >= frames - 5
@@ -306,6 +419,13 @@ const anchorSpan = (region: TAnchorRegion): string =>
  * ordinary for an IC LoRA that edits a clip through its guide: the guide is the
  * source video, or a blockout of it, and it spans the whole run.
  *
+ * The two streams are checked apart, because they are two budgets. On the video
+ * stream a region that starts where the previous one stops leaves no slot to
+ * generate between them, so touching is refused. On the audio stream it is the
+ * layout the user wants — one soundtrack handing over to the next — so only a
+ * real overlap is, and a window that runs to the end of the stream is never
+ * "no room": freezing the whole soundtrack is the point of an audio anchor.
+ *
  * Positions are snapped to chunk boundaries and clamped to the clip, so two
  * anchors the user spread apart can end up sharing slots — and the later
  * replacement would simply win over the earlier one. Checking the plan rather
@@ -314,12 +434,14 @@ const anchorSpan = (region: TAnchorRegion): string =>
 export const anchorPlanProblem = (
     plan: TAnchorPlan,
 ): TAnchorProblem | undefined => {
-    const sorted = plan.regions
-        .filter((region) => region.latent)
+    const latent = plan.regions.filter((region) => region.latent);
+
+    const video = latent
+        .filter((region) => region.slotLen > 0)
         .sort((a, b) => a.slotStart - b.slotStart);
     let free = plan.slots;
     let previous: TAnchorRegion | undefined;
-    for (const region of sorted) {
+    for (const region of video) {
         if (previous && region.slotStart <= previous.slotStart + previous.slotLen) {
             return {
                 key: 'anchor_overlap',
@@ -331,6 +453,23 @@ export const anchorPlanProblem = (
     }
     if (free < 1) {
         return { key: 'anchor_no_room', params: { frames: plan.frames } };
+    }
+
+    const windows = latent
+        .filter((region) => !!region.audio)
+        .sort((a, b) => a.audio![0] - b.audio![0]);
+    let covered: TAnchorRegion | undefined;
+    for (const region of windows) {
+        const [a0] = region.audio as [number, number];
+        if (covered && a0 < covered.audio![1]) {
+            return {
+                key: 'anchor_overlap',
+                params: { a: anchorSpan(covered), b: anchorSpan(region) },
+            };
+        }
+        if (!covered || (region.audio as [number, number])[1] > covered.audio![1]) {
+            covered = region;
+        }
     }
     return undefined;
 };
@@ -356,6 +495,7 @@ export const anchorFrameOf = (v: TRefEntry): number =>
 export const collectLatentEntries = (
     images: TRefEntry[] | undefined,
     videos: TRefEntry[] | undefined,
+    audios?: TRefEntry[] | undefined,
 ): TAnchorEntry[] => {
     const entries: TAnchorEntry[] = [];
     (images || []).forEach((v, idx) => {
@@ -380,16 +520,34 @@ export const collectLatentEntries = (
             });
         }
     });
+    (audios || []).forEach((v, idx) => {
+        if (v.latent && v.audio && !v.skip) {
+            entries.push({
+                kind: 'audio',
+                index: idx,
+                position: anchorFrameOf(v),
+                // The trim of an audio row counts seconds; the plan keeps the
+                // video rows' frames untouched.
+                trim: 0,
+                seconds: v.trim || 0,
+                latent: true,
+            });
+        }
+    });
     return entries;
 };
 
 /** Source image frames for an entry as connected on the reference node
- *  (after every transformation the Reference* handlers applied). */
+ *  (after every transformation the Reference* handlers applied). Audio rows
+ *  own no frames, so they have no source here. */
 export const anchorSourceRef = (
     api: Workflow,
     refNodeID: string,
     entry: TAnchorEntry,
 ): NodeRef | undefined => {
+    if (entry.kind === 'audio') {
+        return undefined;
+    }
     const key =
         entry.kind === 'image'
             ? 'ref_images.ref_image_' + entry.index
@@ -398,14 +556,20 @@ export const anchorSourceRef = (
     return Array.isArray(input) ? (input as NodeRef) : undefined;
 };
 
-/** The clip's soundtrack as connected on the reference node (`ref_video_audios`,
- *  absent when the entry has `no_audio`). */
+/** The audio of a reference row as connected on the reference node: the
+ *  soundtrack of a video row (`ref_video_audios`, absent when the row has
+ *  `no_audio`), or the standalone file of an audio row (`ref_audios`). */
 export const anchorAudioRef = (
     api: Workflow,
     refNodeID: string,
     entryIndex: number,
+    kind: 'video' | 'audio' = 'video',
 ): NodeRef | undefined => {
-    const input = api[refNodeID].inputs['ref_video_audios.ref_video_audio_' + entryIndex];
+    const key =
+        kind === 'audio'
+            ? 'ref_audios.ref_audio_' + entryIndex
+            : 'ref_video_audios.ref_video_audio_' + entryIndex;
+    const input = api[refNodeID].inputs[key];
     return Array.isArray(input) ? (input as NodeRef) : undefined;
 };
 
@@ -477,11 +641,23 @@ export const buildAudioSpliceChain = (
         if (a0 > cursor) {
             keep(':gap_' + i, cursor, a0);
         }
+        // The grab matches the video grab (tail for flush regions, head
+        // otherwise) so audio and video anchors carry the same source segment.
+        // An audio row's source is the segment its own trim picked, already, so
+        // its window comes off the head of that and is exactly as long as the
+        // window.
+        const grabSeconds =
+            region.kind === 'audio'
+                ? (a1 - a0) / AUDIO_LATENT_FPS
+                : region.fitFrames / FPS;
         graph[':trim_' + i] = {
             inputs: {
                 audio: source,
-                start_index: region.flush ? -region.fitFrames / FPS : 0,
-                duration: region.fitFrames / FPS,
+                start_index:
+                    region.kind === 'video' && region.flush
+                        ? -grabSeconds
+                        : 0,
+                duration: grabSeconds,
             },
             class_type: 'TrimAudioDuration',
             _meta: { title: 'Grab Anchor Audio' },
@@ -885,7 +1061,12 @@ export const applyPass1LatentAnchors = (
         if (!region.audio) {
             return;
         }
-        const ref = anchorAudioRef(api, refNodeID, region.index);
+        const ref = anchorAudioRef(
+            api,
+            refNodeID,
+            region.index,
+            region.kind === 'audio' ? 'audio' : 'video',
+        );
         if (ref) {
             audioSources.set(region, ref);
         }
