@@ -1,7 +1,9 @@
 import { Download } from '@mui/icons-material';
 import { Box, Button, ButtonGroup, SxProps } from '@mui/material';
+import toast from 'react-hot-toast';
 import { useLightboxState } from 'yet-another-react-lightbox';
 import { useTranslate } from '../../i18n/I18nContext';
+import { saveImageAsJpeg } from '../../utils/saveAsJpeg';
 
 export const DownloadImageButton = ({
     url,
@@ -13,32 +15,17 @@ export const DownloadImageButton = ({
     sx?: SxProps;
 }) => {
     const tr = useTranslate();
+    // Why the save failed is only known after the click, and the two ways are
+    // worth telling apart: one says the picture is not there to read, the
+    // other says it was read but could not be re-encoded.
     const handleSaveJPG = () => {
-        const canvas = document.createElement('canvas');
-        const image = new Image();
-        image.src = url;
-        canvas.width = image.width;
-        canvas.height = image.height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-            alert(`Couldn't get canvas context`);
-            return;
-        }
-        ctx.drawImage(image, 0, 0);
-        canvas.toBlob((blob: Blob | null) => {
-            if (!blob) {
-                alert(`Couldn't convert png to jpg`);
-                return;
+        saveImageAsJpeg(url).then((result) => {
+            if (result === 'load_failed') {
+                toast.error(tr('controls.download_load_failed'));
+            } else if (result === 'encode_failed') {
+                toast.error(tr('controls.download_encode_failed'));
             }
-            const a = document.createElement('a');
-            a.href = URL.createObjectURL(blob);
-            a.download = (
-                new URL(url, location.href).searchParams.get('filename') ||
-                'image.png'
-            ).replace(/\.png$/, '.jpg');
-            a.click();
-            setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-        }, 'image/jpeg');
+        });
     };
     if (lightbox) {
         return (

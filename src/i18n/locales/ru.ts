@@ -44,6 +44,10 @@ const translation = {
         download: 'Скачать',
         download_png: 'Скачать PNG',
         download_jpg: 'Скачать JPG',
+        download_load_failed:
+            'Не удалось прочитать готовое изображение — попробуйте ещё раз',
+        download_encode_failed:
+            'Не удалось сохранить изображение в JPG — попробуйте кнопку PNG',
         blocks_to_swap: 'Выгружать блоков',
         vace_blocks_to_swap: 'Выгружать блоков VACE',
         single_blocks: 'Единые блоки',

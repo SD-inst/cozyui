@@ -44,6 +44,9 @@ const translation = {
         download: 'Download',
         download_png: 'Download PNG',
         download_jpg: 'Download JPG',
+        download_load_failed: 'Could not read the generated image — try again',
+        download_encode_failed:
+            'Could not save the image as JPG — try the PNG button',
         blocks_to_swap: 'Blocks to swap',
         vace_blocks_to_swap: 'VACE blocks to swap',
         single_blocks: 'Single blocks',
