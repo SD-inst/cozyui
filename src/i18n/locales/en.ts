@@ -818,6 +818,7 @@ const translation = {
         no_prev_result: 'Previous result was not found',
         no_base: 'No base result chosen for comparison',
         no_params: 'No generation parameters stored',
+        bad_params: 'Stored generation parameters could not be read',
         loop_ready:
             'Loop set up: Video join already holds the source video. Generate the bridge, then send it into its second slot.',
         error_setting_up_loop: 'Could not set up the loop: %{err}',

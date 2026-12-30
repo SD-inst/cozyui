@@ -8,6 +8,7 @@ import Fullscreen from 'yet-another-react-lightbox/plugins/fullscreen';
 import { DownloadImageButtonLightbox } from '../controls/DownloadImageButton';
 import { LightboxSendResultButton } from '../controls/LightboxSendResultButton';
 import { ResultOverrideContextProvider } from '../contexts/ResultOverrideContextProvider';
+import { parseStoredJson } from '../../utils/jsonField';
 
 export const HistoryCardContent = ({
     params,
@@ -24,7 +25,10 @@ export const HistoryCardContent = ({
 }) => {
     const tr = useTranslate();
     const [open, setOpen] = useState(false);
-    const p = params ? JSON.parse(params) : null;
+    // The words a run was generated with, when the row still carries them. A
+    // row whose parameters are absent, unreadable, or shaped differently than
+    // this used to write shows no text — it does not take the panel down.
+    const values = parseStoredJson<{ values?: any }>(params)?.values;
 
     const [dataUrls, setDataUrls] = useState<string[]>([]);
     useEffect(() => {
@@ -74,15 +78,15 @@ export const HistoryCardContent = ({
                         flexDirection: 'column',
                     }}
                 >
-                    {p && p.values.prompt && (
+                    {values?.prompt && (
                         <Typography variant='body1' sx={{ ml: 1 }}>
-                            {p.values.prompt}
+                            {values.prompt}
                         </Typography>
                     )}
-                    {p && p.values.lyrics && (
+                    {values?.lyrics && (
                         <Typography variant='body2' sx={{ ml: 1, mt: 1 }}>
-                            {(p.values.lyrics as string).slice(0, 100) +
-                                (p.values.lyrics.length > 100 ? '...' : '')}
+                            {(values.lyrics as string).slice(0, 100) +
+                                (values.lyrics.length > 100 ? '...' : '')}
                         </Typography>
                     )}
                     <audio

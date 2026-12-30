@@ -24,6 +24,7 @@ import { markEnum, TaskResult } from './db';
 import { HistoryCardContent } from './HistoryCardContent';
 import { NodeTimingsBar } from './NodeTimingsBar';
 import { NodeTiming } from '../../utils/nodeTimings';
+import { parseStoredJson } from '../../utils/jsonField';
 import { HistoryCardMenu } from './HistoryCardMenu';
 import { LoadParamsButton } from './LoadParamsButton';
 import { DeleteButton } from './DeleteButton';
@@ -76,18 +77,14 @@ export const HistoryCard = ({ output }: { output: TaskResult }) => {
     }
     const filename = new URL(dlUrl).searchParams.get('filename') || '';
     const duration = formatDuration(output.duration / 1000);
-    const timings = useMemo(() => {
-        if (!output.timings) {
-            return null;
-        }
-        try {
-            return JSON.parse(output.timings) as NodeTiming[];
-        } catch {
-            return null;
-        }
-    }, [output.timings]);
-    const params = JSON.parse(output.params || '');
-    const tab = params.tab;
+    const timings = useMemo(
+        () => parseStoredJson<NodeTiming[]>(output.timings),
+        [output.timings],
+    );
+    // Which tab a run belongs to is stored inside its parameters, so a row
+    // whose parameters cannot be read is a row whose tab is unknown: the
+    // subheader stays empty, which is what the card does with a missing field.
+    const tab = parseStoredJson<{ tab?: string }>(output.params)?.tab;
     const headerAction = isElo ? (
         <HistoryCardMenu output={output} />
     ) : (
