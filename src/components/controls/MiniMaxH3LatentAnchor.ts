@@ -66,11 +66,12 @@ export const TRIM_TOP =
     TRIM_MIN + Math.floor((TRIM_MAX - TRIM_MIN) / TRIM_STEP) * TRIM_STEP;
 
 /**
- * No trim at all: the row is not cut, so the clip reaches the run whole. An
- * anchor of such a row still freezes a region — `anchorFitFrames(0)`, one
- * chunk, taken from the end the `last` toggle picks — because freezing nothing
- * is not what an anchor row is for; what stays whole is the reference it
- * carries.
+ * No trim at all: the row is not cut, so the clip reaches the run whole —
+ * which is what a row used as a plain reference wants. A latent anchor of such
+ * a row freezes the clip itself: as much of it as the run can host, in the
+ * shape the VAE encodes as it is (see `wholeClipFitFrames`), from the end the
+ * `last` toggle picks. Only when the browser has not measured the file yet
+ * does it fall back to the one chunk it can always freeze.
  */
 export const TRIM_NONE = 0;
 
@@ -95,6 +96,15 @@ export type TAnchorEntry = {
     position: number;
     /** Trimmed source length in frames (the `trim` field, 0 = full clip). */
     trim: number;
+    /**
+     * Video rows with their trim switched off: the clip's own length in frames,
+     * as the browser measured it. The frozen length has to be a literal in the
+     * graph, and the browser is the only place the clip's length is known.
+     */
+    clipFrames?: number;
+    /** Video rows that carry no soundtrack (`no_audio`): their region freezes
+     *  video only, and the soundtrack of those frames stays to be generated. */
+    noAudio?: boolean;
     /**
      * Audio rows only: the length of the window to freeze, in seconds (the
      * `trim` field of those rows, which counts seconds, not frames). Zero or
@@ -173,6 +183,31 @@ export const anchorFitFrames = (trim: number, maxChunks = Infinity): number => {
     return CHUNK * chunks + 5;
 };
 
+/** The frame count of a clip the browser measured, at the rate every reference
+ *  row is resampled to — the length an untrimmed anchor gets to freeze. */
+export const clipFramesOf = (seconds: number): number =>
+    Math.round(seconds * FPS);
+
+/**
+ * What a row with its trim switched off freezes: the clip's own length, in a
+ * shape the VAE encodes as it is (17m+5), clamped to what the run can host.
+ * The clip's length is rounded *down* to a rung on purpose: it comes from the
+ * file's duration metadata, which can overshoot the real frame count by a frame
+ * or two, and an overshoot is paid for with a repeated frame — frozen right
+ * where the generated middle meets the anchor — while rounding down only cuts a
+ * frame off the source.
+ */
+export const wholeClipFitFrames = (
+    clipFrames: number | undefined,
+    maxChunks: number,
+): number => {
+    const chunks = Math.min(
+        maxChunks,
+        Math.max(1, Math.floor(((clipFrames ?? TRIM_MIN) - 5) / CHUNK)),
+    );
+    return CHUNK * chunks + 5;
+};
+
 /**
  * The trim values the reference-row slider offers: `TRIM_NONE` first — the clip
  * reaches the run as it is — then the `17m+5` ladder the VAE freezes as it is.
@@ -243,11 +278,20 @@ export const anchorLayoutFor = (
     lengthSeconds: number,
     position: number,
     trim: number,
+    clipFrames?: number,
 ): TAnchorLayout | null => {
     const plan = computeAnchorPlan(lengthSeconds, [
         // The spans below do not depend on which mechanism the row switched on;
-        // the flag only completes the entry the geometry is computed from.
-        { kind: 'video', index: 0, position, trim, latent: true },
+        // the flag only completes the entry the geometry is computed from. The
+        // audio window the entry may describe is not read: this reports spans.
+        {
+            kind: 'video',
+            index: 0,
+            position,
+            trim,
+            clipFrames,
+            latent: true,
+        },
     ]);
     const region = plan?.regions[0];
     if (!region) {
@@ -353,7 +397,10 @@ export const computeAnchorPlan = (
             return;
         }
 
-        const fitFrames = anchorFitFrames(entry.trim, m);
+        const fitFrames =
+            entry.trim > 0
+                ? anchorFitFrames(entry.trim, m)
+                : wholeClipFitFrames(entry.clipFrames, m);
         // One region shape everywhere — at either end or in the middle. A
         // 17m+5 clip encodes to 5m+2 slots, and because FRAME_PER_TOKEN opens
         // every chunk with a 1-frame slot, those slots cover 17m+5 frames from
@@ -384,12 +431,14 @@ export const computeAnchorPlan = (
         // The audio VAE quantizes to ceil(L·40/s) slots (800-sample hop at
         // 32 kHz); the window matches the frozen video span and is filled
         // with the clip's encoded audio (zero latents are not silence — they
-        // decode to a hum).
+        // decode to a hum). A row that carries no soundtrack freezes video
+        // only: the sound of those frames is left to the model, which is what
+        // makes freezing the whole run a job rather than a no-op.
         const a1 = Math.min(
             audioSlots,
             a0 + Math.ceil(region.frameCover * AUDIO_VAE_RATIO),
         );
-        region.audio = a1 > a0 ? [a0, a1] : null;
+        region.audio = !entry.noAudio && a1 > a0 ? [a0, a1] : null;
         regions.push(region);
     });
 
@@ -408,7 +457,7 @@ const anchorSpan = (region: TAnchorRegion): string =>
 /**
  * Refuses a latent layout that would spend the render and quietly produce
  * nothing useful: anchors that overlap, or sit so close that no slot is left
- * between them to generate, and anchors that cover the whole clip.
+ * between them to generate, and anchors that freeze both streams at once.
  *
  * The budget is the latent, so only the regions that really freeze slots spend
  * it. A guide row is planned with the same geometry — that is what makes the
@@ -421,10 +470,17 @@ const anchorSpan = (region: TAnchorRegion): string =>
  *
  * The two streams are checked apart, because they are two budgets. On the video
  * stream a region that starts where the previous one stops leaves no slot to
- * generate between them, so touching is refused. On the audio stream it is the
+ * generate between them, so touching is refused. On the audio stream that is the
  * layout the user wants — one soundtrack handing over to the next — so only a
- * real overlap is, and a window that runs to the end of the stream is never
- * "no room": freezing the whole soundtrack is the point of an audio anchor.
+ * real overlap is.
+ *
+ * Running out of one stream is not a refusal on its own. A video frozen end to
+ * end still leaves the model the soundtrack of a silent clip to write, and an
+ * audio stream frozen end to end still leaves it the picture to render; either
+ * is a job, and the anchor is exactly how the user hands over the half they
+ * already have. The layout is refused only when the frozen video brings its own
+ * sound with it, because then both streams are frozen and the sampler is asked
+ * to produce a file it may not change.
  *
  * Positions are snapped to chunk boundaries and clamped to the clip, so two
  * anchors the user spread apart can end up sharing slots — and the later
@@ -435,6 +491,9 @@ export const anchorPlanProblem = (
     plan: TAnchorPlan,
 ): TAnchorProblem | undefined => {
     const latent = plan.regions.filter((region) => region.latent);
+    const windows = latent
+        .filter((region) => !!region.audio)
+        .sort((a, b) => a.audio![0] - b.audio![0]);
 
     const video = latent
         .filter((region) => region.slotLen > 0)
@@ -451,13 +510,7 @@ export const anchorPlanProblem = (
         free -= region.slotLen;
         previous = region;
     }
-    if (free < 1) {
-        return { key: 'anchor_no_room', params: { frames: plan.frames } };
-    }
 
-    const windows = latent
-        .filter((region) => !!region.audio)
-        .sort((a, b) => a.audio![0] - b.audio![0]);
     let covered: TAnchorRegion | undefined;
     for (const region of windows) {
         const [a0] = region.audio as [number, number];
@@ -469,6 +522,22 @@ export const anchorPlanProblem = (
         }
         if (!covered || (region.audio as [number, number])[1] > covered.audio![1]) {
             covered = region;
+        }
+    }
+
+    if (free < 1) {
+        // A run whose video is entirely frozen still has a job — writing the
+        // soundtrack of a silent clip — but only while some of the audio stream
+        // stays free. Once the same anchors bring their own sound into it as
+        // well, both streams are frozen and the sampler is asked to render a
+        // file it is not allowed to change.
+        const audioFrozen = windows.some(
+            (region) =>
+                (region.audio as [number, number])[0] === 0 &&
+                (region.audio as [number, number])[1] >= plan.audioSlots,
+        );
+        if (audioFrozen || video.some((region) => !!region.audio)) {
+            return { key: 'anchor_no_room', params: { frames: plan.frames } };
         }
     }
     return undefined;
@@ -516,6 +585,10 @@ export const collectLatentEntries = (
                 index: idx,
                 position: anchorFrameOf(v),
                 trim: v.trim || 0,
+                // What the browser measured when the file was picked; without
+                // it a row with its trim off can only freeze the one chunk.
+                clipFrames: v.frames,
+                noAudio: !!v.no_audio,
                 latent: true,
             });
         }

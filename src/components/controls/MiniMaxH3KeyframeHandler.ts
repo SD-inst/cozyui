@@ -24,6 +24,9 @@ export type TRefEntry = {
     keyframe_frame?: number;
     latent?: boolean;
     trim?: number;
+    /** Video rows: the clip's frame count as the browser measured it, so a row
+     *  with its trim switched off can anchor the whole of the clip. */
+    frames?: number;
     [key: string]: any;
 };
 
@@ -202,6 +205,8 @@ export const keyframeHandler = (
                 index: idx,
                 position: anchorFrameOf(v),
                 trim: v.trim || 0,
+                clipFrames: v.frames,
+                noAudio: !!v.no_audio,
                 latent: !!v.latent,
             });
         }

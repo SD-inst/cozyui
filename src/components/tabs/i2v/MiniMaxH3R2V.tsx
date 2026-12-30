@@ -1,4 +1,5 @@
 import { Box, Typography, useEventCallback } from '@mui/material';
+import { useEffect } from 'react';
 import { useController, useWatch } from 'react-hook-form';
 import { AdvancedSettings } from '../../controls/AdvancedSettings';
 import { ArrayInput } from '../../controls/ArrayInput';
@@ -22,6 +23,7 @@ import { VideoInterpolationSlider } from '../../controls/VideoInterpolationSlide
 
 import { Workflow } from '../../../api/graph';
 import { useMiniMaxH3FirstMessageTransform } from '../../../hooks/useMiniMaxH3FirstMessageTransform';
+import { useFileSeconds } from '../../../hooks/useFileResolution';
 import { useMiniMaxH3PDDHandler } from '../../../hooks/useMiniMaxH3PDDHandler';
 import { useMiniMaxH3TurboHandler } from '../../../hooks/useMiniMaxH3TurboHandler';
 import { useMiniMaxH3RefModHandler } from '../../../hooks/useMiniMaxH3RefModHandler';
@@ -54,6 +56,7 @@ import {
     anchorLayoutFor,
     anchorLengthInfo,
     AUDIO_TRIM_MAX,
+    clipFramesOf,
     FPS,
     KEYFRAME_MAX_FRAME,
     snapTrim,
@@ -133,6 +136,8 @@ const videoValue = {
     no_audio: false,
     trim: TRIM_NONE,
     last: false,
+    // The clip's frame count, measured from the file (see `ClipFrames`).
+    frames: 0,
     keyframe: false,
     latent: false,
     reference: false,
@@ -170,6 +175,32 @@ const TrimInput = ({ name, label }: { name: string; label: string }) => {
 };
 
 /**
+ * Measures the clip the row points at and keeps its frame count in the row.
+ * The length an anchor freezes has to be a literal in the graph — it sizes the
+ * per-slot mask and the audio window — and the browser is the only place the
+ * clip's length is known, so the row stores it while the trim is off and a row
+ * anchored without a trim can freeze the clip itself rather than the one chunk
+ * that is always safe. 24 fps is the rate every reference row is resampled to,
+ * so seconds convert straight.
+ */
+const ClipFrames = ({ name }: { name: string }) => {
+    const { setValue } = useFormContext();
+    const filename = useWatch({ name });
+    const seconds = useFileSeconds(
+        typeof filename === 'string' ? filename : undefined,
+    );
+    useEffect(() => {
+        const frames = seconds ? clipFramesOf(seconds) : 0;
+        if (frames > 0) {
+            setValue(name.replace(/\.video$/, '.frames'), frames, {
+                shouldDirty: false,
+            });
+        }
+    }, [seconds, name, setValue]);
+    return null;
+};
+
+/**
  * The trim of an audio row, in the seconds its own file is measured in. Audio
  * has no chunk ladder for a slider to walk, so this one is free; off, the file
  * reaches the run whole.
@@ -204,14 +235,16 @@ const KeyframeControl = ({
     const frameName = name.replace(/\.keyframe$/, '.keyframe_frame');
     const latentName = name.replace(/\.keyframe$/, '.latent');
     const trimName = name.replace(/\.keyframe$/, '.trim');
+    const framesName = name.replace(/\.keyframe$/, '.frames');
     const enabled = useWatch({ name, defaultValue: false });
     const latent = useWatch({ name: latentName, defaultValue: false });
     const frame = useWatch({ name: frameName, defaultValue: 0 });
     const trim = useWatch({ name: trimName, defaultValue: 0 });
+    const clipFrames = useWatch({ name: framesName, defaultValue: 0 });
     const length = useWatch({ name: 'length', defaultValue: 5 });
     const layout =
         video && (enabled || latent)
-            ? anchorLayoutFor(length, frame, trim)
+            ? anchorLayoutFor(length, frame, trim, clipFrames || undefined)
             : null;
     const audioLayout =
         // Only the latent anchor has a bounded span to state: the node crops an
@@ -416,6 +449,7 @@ const ReferenceVideos = ({ name }: { name: string }) => {
             targetFieldName='video'
         >
             <FileUpload name='video' label='video' type={UploadType.VIDEO} />
+            <ClipFrames name='video' />
             <UseResolutionButton name='video' />
             <ToggleInput name='no_audio' label='no_audio' />
             <Box display='flex' flexWrap='wrap' alignItems='center' gap={4}>

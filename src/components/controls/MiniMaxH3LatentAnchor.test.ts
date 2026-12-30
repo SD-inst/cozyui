@@ -7,6 +7,7 @@ import {
     anchorLengthInfo,
     anchorPlanProblem,
     applyPass1LatentAnchors,
+    clipFramesOf,
     collectLatentEntries,
     computeAnchorPlan,
     snapTrim,
@@ -15,6 +16,7 @@ import {
     TRIM_MIN,
     TRIM_NONE,
     TRIM_TOP,
+    wholeClipFitFrames,
 } from './MiniMaxH3LatentAnchor';
 import { applyLatentUpscale } from './MiniMaxH3LatentUpscaleHandler';
 import { keyframeHandler } from './MiniMaxH3KeyframeHandler';
@@ -104,7 +106,7 @@ describe('computeAnchorPlan', () => {
         expect(tail.regions[0].audio).toEqual([142, 207]);
     });
 
-    it('trim=0 falls back to one chunk', () => {
+    it('trim=0 falls back to one chunk while the clip is unmeasured', () => {
         const plan = computeAnchorPlan(5, [
             { kind: 'video', index: 0, position: 24, trim: 0, latent: true },
         ]);
@@ -112,6 +114,70 @@ describe('computeAnchorPlan', () => {
         expect(region.fitFrames).toBe(22);
         expect(region.slotStart).toBe(5);
         expect(region.slotLen).toBe(7);
+    });
+
+    it('trim=0 freezes the clip the browser measured', () => {
+        // A 5 s clip (120 frames) into a 10 s run: the anchor takes the clip,
+        // rounded down to a length the VAE encodes as it is — 17·6+5 = 107 —
+        // and the rest of the run is left to generate.
+        const plan = computeAnchorPlan(10, [
+            {
+                kind: 'video',
+                index: 0,
+                position: 0,
+                trim: 0,
+                clipFrames: 120,
+                latent: true,
+            },
+        ])!;
+        const region = plan.regions[0];
+        expect(region.fitFrames).toBe(107);
+        expect(region.frameCover).toBe(107);
+        expect(region.slotLen).toBe(5 * 6 + 2);
+        expect(plan.slots - region.slotLen).toBeGreaterThan(0);
+        expect(anchorLayoutFor(10, 0, 0, 120)).toEqual({
+            guideStart: 0,
+            guideEnd: 106,
+            frozenStart: 0,
+            frozenEnd: 106,
+        });
+    });
+
+    it('a clip longer than the run is clamped to the run', () => {
+        // 20 s of footage into a 5 s run: the region cannot be longer than the
+        // latent it is spliced into, whatever the file says.
+        const plan = computeAnchorPlan(5, [
+            {
+                kind: 'video',
+                index: 0,
+                position: 0,
+                trim: 0,
+                clipFrames: 480,
+                latent: true,
+            },
+        ])!;
+        expect(plan.regions[0].fitFrames).toBe(plan.frames);
+    });
+
+    it('a silent row freezes video only', () => {
+        // `no_audio` is not just "do not splice the soundtrack": the region
+        // claims no audio window at all, so the sound of the frozen frames
+        // stays the model's to write.
+        const withSound = computeAnchorPlan(5, [
+            { kind: 'video', index: 0, position: 0, trim: 34, latent: true },
+        ])!;
+        const silent = computeAnchorPlan(5, [
+            {
+                kind: 'video',
+                index: 0,
+                position: 0,
+                trim: 34,
+                noAudio: true,
+                latent: true,
+            },
+        ])!;
+        expect(withSound.regions[0].audio).toEqual([0, 65]);
+        expect(silent.regions[0].audio).toBeNull();
     });
 
     it('single images anchor one slot and freeze no audio', () => {
@@ -246,13 +312,59 @@ describe('anchorPlanProblem', () => {
         });
     });
 
-    it('catches an anchor that covers the whole clip', () => {
+    it('catches an anchor that freezes the whole clip and its sound', () => {
         // length 2s -> 56 frames (17*3+5) -> 17 slots: a trim that fills the
-        // clip freezes every slot and the sampler has nothing left to do.
+        // clip freezes every slot, and the row brings its own soundtrack into
+        // every audio slot with it, so nothing is left to render.
         const plan = computeAnchorPlan(2, [
             { kind: 'video', index: 0, position: 0, trim: 120, latent: true },
         ])!;
         expect(plan.slots).toBe(17);
+        expect(anchorPlanProblem(plan)).toEqual({
+            key: 'anchor_no_room',
+            params: { frames: 56 },
+        });
+    });
+
+    it('lets a silent clip be frozen end to end', () => {
+        // The same layout with `no_audio`: the picture arrives as it was, and
+        // the whole audio stream stays the model's to write — that is a job,
+        // not a no-op, and it is how a silent video gets its soundtrack.
+        const plan = computeAnchorPlan(2, [
+            {
+                kind: 'video',
+                index: 0,
+                position: 0,
+                trim: 120,
+                noAudio: true,
+                latent: true,
+            },
+        ])!;
+        expect(plan.regions[0].slotLen).toBe(plan.slots);
+        expect(anchorPlanProblem(plan)).toBeUndefined();
+    });
+
+    it('refuses it when a silent row is paired with a full audio anchor', () => {
+        // Video frozen by the silent row, audio frozen by the file: both
+        // streams are pinned, and the sampler has no degrees of freedom left.
+        const plan = computeAnchorPlan(2, [
+            {
+                kind: 'video',
+                index: 0,
+                position: 0,
+                trim: 120,
+                noAudio: true,
+                latent: true,
+            },
+            {
+                kind: 'audio',
+                index: 0,
+                position: 0,
+                trim: 0,
+                latent: true,
+            },
+        ])!;
+        expect(plan.regions[1].audio).toEqual([0, plan.audioSlots]);
         expect(anchorPlanProblem(plan)).toEqual({
             key: 'anchor_no_room',
             params: { frames: 56 },
@@ -397,7 +509,16 @@ describe('collectLatentEntries', () => {
         ];
         const videos: TRefEntry[] = [
             { video: 'd.mp4', latent: true, trim: 51, keyframe_position: 3 },
-            { video: 'e.mp4', latent: true, trim: 51, keyframe_frame: 100 },
+            {
+                video: 'e.mp4',
+                latent: true,
+                trim: 0,
+                keyframe_frame: 100,
+                // measured from the file, and silent: the anchor takes the clip
+                // itself and leaves the soundtrack to the model
+                frames: 168,
+                no_audio: true,
+            },
         ];
         const audios: TRefEntry[] = [
             { audio: 'f.mp3', latent: true, trim: 2, keyframe_frame: 24 },
@@ -405,10 +526,32 @@ describe('collectLatentEntries', () => {
         ];
         const entries = collectLatentEntries(images, videos, audios);
         expect(entries).toEqual([
-            { kind: 'image', index: 1, position: 0, trim: 0, latent: true },
+            {
+                kind: 'image',
+                index: 1,
+                position: 0,
+                trim: 0,
+                latent: true,
+            },
             // legacy seconds fall back to frames
-            { kind: 'video', index: 0, position: 72, trim: 51, latent: true },
-            { kind: 'video', index: 1, position: 100, trim: 51, latent: true },
+            {
+                kind: 'video',
+                index: 0,
+                position: 72,
+                trim: 51,
+                clipFrames: undefined,
+                noAudio: false,
+                latent: true,
+            },
+            {
+                kind: 'video',
+                index: 1,
+                position: 100,
+                trim: 0,
+                clipFrames: 168,
+                noAudio: true,
+                latent: true,
+            },
             // An audio row's trim counts seconds, and it keeps them: the plan
             // reads `seconds`, never `trim`, for this kind.
             {
@@ -747,6 +890,28 @@ describe('applyPass1LatentAnchors', () => {
             0,
         ]);
     });
+    it('splices no sound at all for a silent row', () => {
+        // The graph side of `no_audio`: with no window to freeze, the audio
+        // stream goes to the sampler exactly as the conditioning node made it,
+        // and only the video stream carries a mask.
+        const api = makeApi();
+        const entries = collectLatentEntries([], [
+            {
+                video: 'silent.mp4',
+                latent: true,
+                no_audio: true,
+                trim: 34,
+                keyframe_frame: 48,
+            },
+        ]);
+        const plan = computeAnchorPlan(5, entries)!;
+        applyPass1LatentAnchors(api, control, plan, entries);
+
+        expect(findNodes(api, 'VAEEncodeAudio').length).toBe(0);
+        expect(findNodes(api, 'TrimAudioDuration').length).toBe(0);
+        expect(findNodes(api, 'MaskComposite').length).toBe(0);
+        expect(findNodes(api, 'SetLatentNoiseMask').length).toBe(1);
+    });
 });
 
 describe('applyLatentUpscale — anchor re-application', () => {
@@ -860,6 +1025,27 @@ describe('UI hint helpers', () => {
         expect(TRIM_MARKS[0]).toEqual({ value: TRIM_NONE });
         expect(TRIM_MARKS[1]).toEqual({ value: TRIM_MIN });
         expect(TRIM_MARKS.at(-1)).toEqual({ value: TRIM_TOP });
+    });
+
+    it('clipFramesOf converts a measured duration at the tab frame rate', () => {
+        expect(clipFramesOf(2)).toBe(48);
+        // Metadata rounds a clip's length up or down a hair; the anchor takes
+        // the nearest frame count and then rounds down to a rung anyway.
+        expect(clipFramesOf(5.008)).toBe(120);
+    });
+
+    it('wholeClipFitFrames rounds a measured clip down to a rung', () => {
+        // 120 frames is 6 full chunks plus 8 frames of overshoot: the anchor
+        // takes the 6, because padding the region to the next rung would repeat
+        // frames the clip never had — and a repeated frame at the seam is frozen.
+        expect(wholeClipFitFrames(120, 14)).toBe(107);
+        // Exactly a rung stays exactly that rung.
+        expect(wholeClipFitFrames(107, 14)).toBe(107);
+        // Clamped to what the run can host, and never below the one chunk a
+        // short or unmeasured clip can always offer.
+        expect(wholeClipFitFrames(480, 7)).toBe(124);
+        expect(wholeClipFitFrames(12, 7)).toBe(22);
+        expect(wholeClipFitFrames(undefined, 7)).toBe(22);
     });
 
     it('anchorLengthInfo mirrors the graph length math', () => {

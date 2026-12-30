@@ -906,7 +906,7 @@ const translation = {
         anchor_overlap:
             'Latent anchors collide: frames %{a} and %{b} overlap, or leave no slot between them to generate.',
         anchor_no_room:
-            'The latent anchors cover the whole %{frames}-frame clip — there is nothing left to generate.',
+            'The anchors freeze the whole %{frames}-frame clip and its sound — there is nothing left to generate. Trim the clip, switch on "no audio", or make the run longer.',
         loop_bridge_too_short:
             'The bridge is too short to host both anchors — make it longer.',
         loop_interpolation_needs_length:
