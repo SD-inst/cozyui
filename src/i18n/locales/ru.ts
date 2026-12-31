@@ -429,7 +429,6 @@ const translation = {
         keyframe_last: 'с конца',
         ref_video_trim: 'обрезка видео',
         ref_last: 'с конца',
-        trim_off: 'без обрезки',
         step: 'шаг',
         refmods: 'референс-моды',
         mod_name: 'имя мода',

@@ -152,9 +152,7 @@ const videoValue = {
  * the number of frames the anchor holds.
  */
 const TrimInput = ({ name, label }: { name: string; label: string }) => {
-    const tr = useTranslate();
     const { setValue } = useFormContext();
-    const value = useWatch({ name, defaultValue: TRIM_NONE });
     return (
         <LengthInput
             name={name}
@@ -165,7 +163,6 @@ const TrimInput = ({ name, label }: { name: string; label: string }) => {
             marks={TRIM_MARKS}
             fps={FPS}
             defaultValue={TRIM_NONE}
-            hint={value > 0 ? '' : tr('controls.trim_off')}
             onChange={(next: number) =>
                 setValue(name, snapTrim(next), { shouldDirty: true })
             }
@@ -205,22 +202,17 @@ const ClipFrames = ({ name }: { name: string }) => {
  * has no chunk ladder for a slider to walk, so this one is free; off, the file
  * reaches the run whole.
  */
-const AudioTrimInput = ({ name }: { name: string }) => {
-    const tr = useTranslate();
-    const value = useWatch({ name, defaultValue: 0 });
-    return (
-        <SliderInput
-            name={name}
-            label='trim'
-            min={0}
-            max={AUDIO_TRIM_MAX}
-            step={0.25}
-            defaultValue={0}
-            hint={value > 0 ? '' : tr('controls.trim_off')}
-            sx={{ minWidth: 200, flex: 1 }}
-        />
-    );
-};
+const AudioTrimInput = ({ name }: { name: string }) => (
+    <SliderInput
+        name={name}
+        label='trim'
+        min={0}
+        max={AUDIO_TRIM_MAX}
+        step={0.25}
+        defaultValue={0}
+        sx={{ minWidth: 200, flex: 1 }}
+    />
+);
 
 const KeyframeControl = ({
     name,

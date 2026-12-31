@@ -429,7 +429,6 @@ const translation = {
         keyframe_last: 'last',
         ref_video_trim: 'trim video',
         ref_last: 'from the end',
-        trim_off: 'not trimmed',
         step: 'step',
         refmods: 'reference mods',
         mod_name: 'mod name',
