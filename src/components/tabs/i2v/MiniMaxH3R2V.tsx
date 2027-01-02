@@ -149,14 +149,26 @@ const videoValue = {
  * cut, which is what a row used as a plain reference wants. Every other value
  * is a rung of the ladder the VAE freezes as it is, and a value typed into the
  * number box is snapped to one on the way in, so the number on the slider is
- * the number of frames the anchor holds.
+ * the number of frames the row holds.
+ *
+ * Which rung a typed value lands on follows the row's `latent` toggle. A latent
+ * anchor freezes the region its clip is spliced into, so it takes the rung at or
+ * above the ask; a row that only conditions the model takes the one at or below
+ * it, because `MiniMaxH3AddGuide` and the reference node each crop a longer clip
+ * down to the grid themselves and say nothing about it. The two rungs come off
+ * the same ladder, so flipping the toggle never leaves the stored value off it.
  */
 const TrimInput = ({ name, label }: { name: string; label: string }) => {
     const { setValue } = useFormContext();
+    const latent = useWatch({
+        name: name.replace(/\.trim$/, '.latent'),
+        defaultValue: false,
+    });
     return (
         <LengthInput
             name={name}
             label={label}
+            tooltip='ref_video_trim'
             min={TRIM_NONE}
             max={TRIM_MAX}
             step={TRIM_STEP}
@@ -164,7 +176,7 @@ const TrimInput = ({ name, label }: { name: string; label: string }) => {
             fps={FPS}
             defaultValue={TRIM_NONE}
             onChange={(next: number) =>
-                setValue(name, snapTrim(next), { shouldDirty: true })
+                setValue(name, snapTrim(next, !!latent), { shouldDirty: true })
             }
             sx={{ minWidth: 200, flex: 1 }}
         />
@@ -236,7 +248,13 @@ const KeyframeControl = ({
     const length = useWatch({ name: 'length', defaultValue: 5 });
     const layout =
         video && (enabled || latent)
-            ? anchorLayoutFor(length, frame, trim, clipFrames || undefined)
+            ? anchorLayoutFor(
+                  length,
+                  frame,
+                  trim,
+                  clipFrames || undefined,
+                  latent,
+              )
             : null;
     const audioLayout =
         // Only the latent anchor has a bounded span to state: the node crops an
@@ -255,13 +273,18 @@ const KeyframeControl = ({
                     defaultValue={false}
                 />
             </Box>
+            {/* A video guide that shares its row with a latent anchor moves on
+                the anchor's grid, so the two keep landing on the same frames at
+                the same place. On its own the guide sits at any frame the
+                model's time axis can name, and only the run's end pushes it
+                back. */}
             {(enabled || latent) && (
                 <LengthInput
                     name={frameName}
                     label='keyframe_position'
                     min={0}
                     max={KEYFRAME_MAX_FRAME}
-                    step={video ? 17 : 1}
+                    step={video && latent ? 17 : 1}
                     fps={24}
                     defaultValue={0}
                 />

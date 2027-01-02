@@ -92,18 +92,21 @@ describe('applyReferenceImages', () => {
 });
 
 describe('applyReferenceVideos', () => {
-    it('cuts the row to the anchor fit length, not to the slider value', () => {
+    it('cuts a conditioning row to the rung the node keeps, not the slider value', () => {
         const api = makeApi();
         applyReferenceVideos(api, COND, [videoRow({ trim: 34 })], scaling('max'));
 
-        // 34 snaps up to one 17m+5 clip, and the soundtrack follows the same
-        // cut so the row never carries audio for frames it dropped.
+        // 34 goes down to one 17m+5 clip: AddGuide and the reference node each
+        // crop a longer batch to the grid themselves, so cutting to the rung
+        // above would only encode frames the model throws away. The soundtrack
+        // follows the same cut so the row never carries audio for frames it
+        // dropped.
         const [trim] = idsOf(api, 'ImageFromBatch');
-        expect(api[trim].inputs.length).toBe(39);
+        expect(api[trim].inputs.length).toBe(22);
         expect(api[trim].inputs.batch_index).toBe(0);
 
         const [audio] = idsOf(api, 'TrimAudioDuration');
-        expect(api[audio].inputs.duration).toBeCloseTo(39 / 24);
+        expect(api[audio].inputs.duration).toBeCloseTo(22 / 24);
         expect(api[audio].inputs.start_index).toBe(0);
     });
 
@@ -116,9 +119,27 @@ describe('applyReferenceVideos', () => {
             scaling('max'),
         );
         const [trim] = idsOf(api, 'ImageFromBatch');
-        expect(api[trim].inputs.batch_index).toBe(-39);
+        expect(api[trim].inputs.batch_index).toBe(-22);
         const [audio] = idsOf(api, 'TrimAudioDuration');
-        expect(api[audio].inputs.start_index).toBeCloseTo(-39 / 24);
+        expect(api[audio].inputs.start_index).toBeCloseTo(-22 / 24);
+    });
+
+    it('cuts a latent anchor up to the rung its region needs', () => {
+        // The opposite direction, and it has to stay the opposite: the region
+        // this row freezes is sized from the same number, so a clip cut short of
+        // it would be padded with repeated frames and frozen that way.
+        const api = makeApi();
+        applyReferenceVideos(
+            api,
+            COND,
+            [videoRow({ trim: 34, latent: true })],
+            scaling('max'),
+        );
+        const [trim] = idsOf(api, 'ImageFromBatch');
+        expect(api[trim].inputs.length).toBe(39);
+
+        const [audio] = idsOf(api, 'TrimAudioDuration');
+        expect(api[audio].inputs.duration).toBeCloseTo(39 / 24);
     });
 
     it('leaves the clip whole when trim is off', () => {

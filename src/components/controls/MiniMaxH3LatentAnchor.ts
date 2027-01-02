@@ -26,7 +26,10 @@ import type { TRefEntry } from './MiniMaxH3KeyframeHandler';
  *   shape matches a region that ends flush with the video end (the trailing
  *   5-frame chunk == the video's trailing chunk), and the 17m trim + a 5-frame
  *   junk pad (its slots are cut off after encoding) matches a chunk-aligned
- *   interior region. Anchors therefore always start on a 17-frame boundary.
+ *   interior region. A latent anchor therefore always starts on a 17-frame
+ *   boundary, and its clip is the ladder rung at or above the trim — the one
+ *   thing that makes the trim not frame-exact. A row that only conditions the
+ *   model is neither snapped nor rounded up; see `referenceFitFrames`.
  * - the audio stream ([B,32,2,T_a]) is spliced along its last axis with core
  *   `LatentCut/LatentConcat(dim='x')` (for 4D latents 'x' == time) using the
  *   clip's own soundtrack (`TrimAudioDuration` + `VAEEncodeAudio`, which
@@ -56,6 +59,11 @@ const SLOT_MASK_SIZE = 8;
  * can freeze as it is (17m+5 frames), so the number on the slider is the number
  * of frames the anchor holds — and the number to cut when joining the clips.
  * The loop setup sizes its overlap on this same ladder for exactly that reason.
+ *
+ * Which rung a typed value becomes depends on what the row is used for: the
+ * latent anchor needs a clip at least as long as the region it freezes, while a
+ * row that only conditions the model is cut to the rung at or below what was
+ * asked, because the nodes themselves drop everything past it. See `snapTrim`.
  */
 export const TRIM_MIN = CHUNK + 5;
 export const TRIM_STEP = CHUNK;
@@ -112,10 +120,11 @@ export type TAnchorEntry = {
      */
     seconds?: number;
     /** The row's `latent` toggle: its region is spliced into the sampler
-     *  latent and its slots frozen. A guide-only row still contributes
-     *  geometry — the guide and the latent anchor of one row have to agree on
-     *  the snapped position and the fitted clip — but it spends no slot of the
-     *  latent, which is what the layout check below counts. */
+     *  latent and its slots frozen, and that splice is the only reason the
+     *  chunk grid binds anything — it decides both where the region can start
+     *  and which rung of the trim ladder its clip has to be. A guide-only row
+     *  spends no slot of the latent, which is what the layout check below
+     *  counts, and sits on the model's own time axis where it was asked for. */
     latent: boolean;
 };
 
@@ -133,15 +142,19 @@ export type TAnchorRegion = {
     /** Number of latent slots replaced. */
     slotLen: number;
     /** Anchor clip length in frames, always 17m+5 for videos (shared by the
-     *  AddGuide and the latent splice, cut to exactly this many frames). Zero
-     *  for audio regions, which have no frames to fit. */
+     *  AddGuide and the latent splice, cut to exactly this many frames — the
+     *  rung at or above the trim for a latent anchor, the one at or below it
+     *  otherwise). Zero for audio regions, which have no frames to fit. */
     fitFrames: number;
-    /** Frame index handed to MiniMaxH3AddGuide: snapped to a 17-frame chunk
-     *  boundary (end-aligned for flush regions) — matching the trained grid;
-     *  core AddGuide accepts any index, which is what produced the flashes
-     *  and the clip duplication when the two mechanisms disagreed. Audio
-     *  regions have no chunk grid to snap to, so they keep the position as
-     *  asked for. */
+    /** Frame index handed to MiniMaxH3AddGuide. A latent region is snapped to a
+     *  17-frame chunk boundary (end-aligned for flush regions): its frames are
+     *  spliced into the sampler latent at that same boundary, so the guide and
+     *  the frozen region have to agree — which is what produced the flashes and
+     *  the clip duplication when the two mechanisms disagreed. A row that only
+     *  guides has no latent to line up with, and the node places the clip at
+     *  `5/3 · frame_idx` on the model's own time axis for any index at all, so
+     *  such a region keeps the position as it was asked for, clamped to what
+     *  still fits. Audio regions have no chunk grid to snap to either. */
     guideFrameIndex: number;
     /** The region runs flush to the last latent slot (end anchor). It also
      *  decides which end of the reference row supplies the clip: tail for a
@@ -180,6 +193,31 @@ const snappedFrameCount = (seconds: number): number => {
 export const anchorFitFrames = (trim: number, maxChunks = Infinity): number => {
     const trimFrames = trim > 0 ? trim : CHUNK;
     const chunks = Math.min(maxChunks, Math.max(1, Math.round(trimFrames / CHUNK)));
+    return CHUNK * chunks + 5;
+};
+
+/**
+ * The clip length a row that only conditions the model really reaches the model
+ * with: the largest `17m+5` at or below the trim, where `anchorFitFrames` picks
+ * the next one above it.
+ *
+ * The difference is not the app's choice. Both nodes that can consume such a
+ * row crop the clip down to the grid themselves and say nothing about it —
+ * `MiniMaxH3AddGuide` runs `while guide_frames % 17 != 5: guide_frames -= 1`
+ * over the batch it is handed, and `MiniMaxH3ReferenceToVideo` does the same to
+ * every `ref_videos` entry after capping it at the video's own length. So a
+ * clip of 100 frames is a clip of 90 to the model whichever way the row is
+ * cut, and cutting it to 107 — what the anchor's round-up would do — only pays
+ * to encode seventeen frames the model then throws away.
+ */
+export const referenceFitFrames = (
+    trim: number,
+    maxChunks = Infinity,
+): number => {
+    const chunks = Math.min(
+        maxChunks,
+        Math.max(1, Math.floor((trim - 5) / CHUNK)),
+    );
     return CHUNK * chunks + 5;
 };
 
@@ -222,14 +260,25 @@ export const TRIM_MARKS: { value: number }[] = [
 
 /**
  * Snaps what the user asked for to what the row can really be cut to, so the
- * number on the slider is the number of frames the anchor holds: `TRIM_NONE`
- * stays off, anything else becomes the fit length the row is cut to (the same
- * `anchorFitFrames` the graph works from), never past the top rung.
+ * number on the slider is the number of frames the row holds: `TRIM_NONE` stays
+ * off, anything else becomes the fit length the row is cut to, never past the
+ * top rung.
+ *
+ * `latent` says which of the two mechanisms the row feeds and so which way to
+ * round. A latent anchor freezes the region its clip is spliced into, so it
+ * takes the rung at or above the ask (`anchorFitFrames`); a row that only
+ * conditions the model takes the rung at or below it (`referenceFitFrames`),
+ * because that is all the node will keep of a longer clip anyway. Both rungs
+ * come from the same ladder, so flipping the toggle never leaves a stored value
+ * off it.
  */
-export const snapTrim = (frames: number): number =>
+export const snapTrim = (frames: number, latent: boolean): number =>
     !frames || frames <= TRIM_NONE
         ? TRIM_NONE
-        : Math.min(TRIM_TOP, anchorFitFrames(frames));
+        : Math.min(
+            TRIM_TOP,
+            latent ? anchorFitFrames(frames) : referenceFitFrames(frames),
+        );
 
 /**
  * The real video length for a `length` (seconds) slider value: snapped to the
@@ -249,19 +298,19 @@ export const anchorLengthInfo = (seconds: number): {
 
 /**
  * The frame spans a video anchor really covers, for the UI hint, or null when
- * the video is too short to host anchors. The two mechanisms differ by five
- * frames and the hint has to say which one is on:
+ * the video is too short to host anchors. The two mechanisms place the same row
+ * differently and the hint has to say which one is on:
  *
- * - the conditioning guide is fed the whole fitted clip, so it covers
- *   `guideStart..guideEnd` (`fitFrames` frames from the chunk-aligned guide
- *   position);
- * - the latent anchor freezes `frozenStart..frozenEnd`. The fit chain cuts a
- *   17m+5 clip so a standalone encode lands on the VAE phase, and the 5 pad
- *   frames that buy that phase are cut off before the splice.
+ * - the conditioning guide covers `guideStart..guideEnd` — the fitted clip from
+ *   the frame index the node is handed, which for a row that only guides is the
+ *   position as it was asked for;
+ * - the latent anchor freezes `frozenStart..frozenEnd`, from the chunk boundary
+ *   its slots line up with.
  *
- * Showing the clip span where the frozen span belongs tells the user five
- * frames more were anchored than the graph froze — which is exactly what made
- * the frame-accurate overlap of a loop seam impossible to work out by eye.
+ * The two also size the clip apart: the anchor takes the ladder rung at or
+ * above the trim, the guide the one at or below it. Saying which span belongs to
+ * which mechanism is what lets the frame-accurate overlap of a loop seam be read
+ * off the hint rather than guessed at.
  */
 export type TAnchorLayout = {
     /** First frame the conditioning guide covers. */
@@ -279,18 +328,20 @@ export const anchorLayoutFor = (
     position: number,
     trim: number,
     clipFrames?: number,
+    latent = true,
 ): TAnchorLayout | null => {
     const plan = computeAnchorPlan(lengthSeconds, [
-        // The spans below do not depend on which mechanism the row switched on;
-        // the flag only completes the entry the geometry is computed from. The
-        // audio window the entry may describe is not read: this reports spans.
+        // The mechanism the row switched on is what decides the geometry: the
+        // two round the trim to opposite rungs and place the clip differently.
+        // The spans below are read from whichever region comes out; the audio
+        // window the entry may describe is not read: this reports spans.
         {
             kind: 'video',
             index: 0,
             position,
             trim,
             clipFrames,
-            latent: true,
+            latent,
         },
     ]);
     const region = plan?.regions[0];
@@ -399,7 +450,9 @@ export const computeAnchorPlan = (
 
         const fitFrames =
             entry.trim > 0
-                ? anchorFitFrames(entry.trim, m)
+                ? entry.latent
+                    ? anchorFitFrames(entry.trim, m)
+                    : referenceFitFrames(entry.trim, m)
                 : wholeClipFitFrames(entry.clipFrames, m);
         // One region shape everywhere — at either end or in the middle. A
         // 17m+5 clip encodes to 5m+2 slots, and because FRAME_PER_TOKEN opens
@@ -413,6 +466,15 @@ export const computeAnchorPlan = (
         // own trailing 5-frame chunk is then the video's trailing chunk.
         const flush = positionFrames + fitFrames >= frames;
         const k = flush ? m - chunkCount : Math.min(chunkIndex, m - chunkCount);
+        // Only a region that is spliced into the sampler latent has to start on
+        // a chunk boundary. A clip handed to the model as conditioning carries
+        // its own position: the node anchors it at `5/3 · frame_idx` on the
+        // shared time axis, at any whole frame, and crops only its tail to the
+        // grid. So a row that only guides starts exactly where it was asked to,
+        // pushed back only by what still has to fit.
+        const start = entry.latent
+            ? CHUNK * k
+            : Math.min(positionFrames, frames - fitFrames);
 
         const region: TAnchorRegion = {
             kind: 'video',
@@ -421,9 +483,9 @@ export const computeAnchorPlan = (
             slotStart: CHUNK_SLOTS * k,
             slotLen: CHUNK_SLOTS * chunkCount + 2,
             fitFrames,
-            guideFrameIndex: CHUNK * k,
+            guideFrameIndex: start,
             flush,
-            frameStart: CHUNK * k,
+            frameStart: start,
             frameCover: fitFrames,
             audio: null,
         };
@@ -482,8 +544,8 @@ const anchorSpan = (region: TAnchorRegion): string =>
  * sound with it, because then both streams are frozen and the sampler is asked
  * to produce a file it may not change.
  *
- * Positions are snapped to chunk boundaries and clamped to the clip, so two
- * anchors the user spread apart can end up sharing slots — and the later
+ * Latent positions are snapped to chunk boundaries and clamped to the clip, so
+ * two anchors the user spread apart can end up sharing slots — and the later
  * replacement would simply win over the earlier one. Checking the plan rather
  * than the graph keeps the message about frames, which is what the UI shows.
  */
@@ -816,13 +878,14 @@ export type TAnchorEncodeSize =
  * frames — no duplicated fraction of a second at segment starts.
  *
  * The source has to hold all `fitFrames` frames, which is why the reference
- * row is cut to `anchorFitFrames(trim)` rather than to the raw trim. Padding
- * with repeats is a fallback for a clip that is genuinely shorter, not a
- * normal step: an interior region cuts its 5 pad frames back off before
- * freezing and never sees them, while a flush region freezes every frame it
- * gets and pads at the front — a shortfall there turns into a held frame right
- * where the generated middle meets the anchor, with the anchor audio shifted
- * along by the same number of frames.
+ * row is cut to the rung the region works from rather than to the raw trim —
+ * `anchorFitFrames` for a latent anchor, `referenceFitFrames` for one that only
+ * conditions the model. Padding with repeats is a fallback for a clip that is
+ * genuinely shorter, not a normal step: an interior region cuts its 5 pad
+ * frames back off before freezing and never sees them, while a flush region
+ * freezes every frame it gets and pads at the front — a shortfall there turns
+ * into a held frame right where the generated middle meets the anchor, with the
+ * anchor audio shifted along by the same number of frames.
  */
 export const buildAnchorFitChain = (
     api: Workflow,

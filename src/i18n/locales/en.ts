@@ -565,6 +565,8 @@ const translation = {
         riflex: 'RIFLEx allows to create longer videos (>5 seconds) without looping. If you want your video to loop, set the length to maximum and disable RIFLEx.',
         reference:
             'A keyframe or a latent anchor already shows the model this clip, so the duplicate reference is dropped: it only asks the model to restate what it was told to continue from, and costs the attention to do it. Turn it on to feed both. A row that anchors nothing can only be a reference — skip is how a row stops being used.',
+        ref_video_trim:
+            'How much of the clip reaches the model, in frames. This model only knows clips of 17n+5 frames, so the slider steps through those lengths. A latent anchor takes the step at or above what you typed, because that is the region it freezes; a row that only guides or references takes the step below, because the node drops the rest of a longer clip by itself. Off leaves the clip whole.',
         loop_setup:
             "Renders the bridge that closes the loop: the video of the first reference slot is cut twice, its tail frozen into the first frames of the bridge so the bridge starts where the clip ends, its head frozen into the last ones so the bridge hands the opening back. Video join is filled in at the same time — the source video in its first slot, and a seam as long as the frozen regions — so once the bridge is rendered, sending it into the second slot and generating is all that is left. The canvas is taken from the source clip and latent upscale is switched off: the bridge has to come out at the source's own size, or the two stop lining up at the seams.",
         loop_overlap:

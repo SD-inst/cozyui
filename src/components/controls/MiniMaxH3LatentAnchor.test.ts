@@ -10,6 +10,7 @@ import {
     clipFramesOf,
     collectLatentEntries,
     computeAnchorPlan,
+    referenceFitFrames,
     snapTrim,
     TAnchorEntry,
     TRIM_MARKS,
@@ -43,6 +44,36 @@ describe('computeAnchorPlan', () => {
         expect(region.frameCover).toBe(39);
         expect(region.guideFrameIndex).toBe(51);
         expect(region.audio).toEqual([85, 150]);
+    });
+
+    it('only the latent anchor snaps the row to the chunk grid', () => {
+        // The grid belongs to the splice, not to the model: AddGuide anchors a
+        // clip at 5/3 · frame_idx on the shared time axis for any whole frame
+        // index at all, and crops only the clip's tail to 17m+5. So the same row
+        // without the latent toggle sits where the user put it and is cut to the
+        // rung the node would keep of a longer clip anyway.
+        const anchor = computeAnchorPlan(5, [
+            { kind: 'video', index: 0, position: 48, trim: 34, latent: true },
+        ])!.regions[0];
+        const guide = computeAnchorPlan(5, [
+            { kind: 'video', index: 0, position: 48, trim: 34, latent: false },
+        ])!.regions[0];
+        // The anchor starts on a chunk boundary and takes the rung above its
+        // ask, because the region it freezes has to be covered by the clip.
+        expect(anchor.guideFrameIndex).toBe(51);
+        expect(anchor.fitFrames).toBe(39);
+        expect(guide.guideFrameIndex).toBe(48);
+        expect(guide.frameStart).toBe(48);
+        expect(guide.fitFrames).toBe(22);
+        expect(guide.frameCover).toBe(22);
+
+        // The guide is pushed back only by what still has to fit: a clip the
+        // node cannot fit inside the video stops the run instead of cropping.
+        const pushed = computeAnchorPlan(5, [
+            { kind: 'video', index: 0, position: 120, trim: 34, latent: false },
+        ])!.regions[0];
+        expect(pushed.guideFrameIndex).toBe(102);
+        expect(pushed.guideFrameIndex + pushed.frameCover).toBe(124);
     });
 
     it('end-of-video video region runs flush to the last slot', () => {
@@ -1005,23 +1036,57 @@ describe('UI hint helpers', () => {
         );
     });
 
+    it('referenceFitFrames takes the rung the conditioning nodes keep', () => {
+        // Both nodes that consume a conditioning clip crop it down to 17m+5
+        // themselves — AddGuide over the batch it is handed, ReferenceToVideo
+        // over each ref_videos entry after capping it at the video's length.
+        // So the frames past the rung below the ask are never the model's.
+        expect(referenceFitFrames(34)).toBe(22);
+        expect(referenceFitFrames(39)).toBe(39);
+        expect(referenceFitFrames(100)).toBe(90);
+        expect(referenceFitFrames(107)).toBe(107);
+        // clamped by the video's chunk count
+        expect(referenceFitFrames(120, 3)).toBe(56);
+        // Never below the one chunk, which is what a short or unmeasured clip
+        // can always offer.
+        expect(referenceFitFrames(1)).toBe(TRIM_MIN);
+        expect(referenceFitFrames(21)).toBe(TRIM_MIN);
+        // Never above the rung the anchor would take, and never further below
+        // the ask than a single chunk — the grid is the price, the direction is
+        // the choice.
+        [1, 17, 22, 30, 34, 51, 68].forEach((trim) => {
+            expect(referenceFitFrames(trim)).toBeLessThanOrEqual(
+                anchorFitFrames(trim),
+            );
+            expect(referenceFitFrames(trim)).toBeGreaterThan(trim - 17);
+        });
+    });
+
     it('snapTrim keeps the slider on what the row can be cut to', () => {
         // Off stays off — that is the whole clip reaching the run.
-        expect(snapTrim(0)).toBe(TRIM_NONE);
-        expect(snapTrim(-5)).toBe(TRIM_NONE);
+        expect(snapTrim(0, true)).toBe(TRIM_NONE);
+        expect(snapTrim(-5, false)).toBe(TRIM_NONE);
         // Anything else lands on a rung, which is the length the row is cut to,
-        // so the number on the slider is the number of frames frozen.
-        expect(snapTrim(1)).toBe(TRIM_MIN);
-        expect(snapTrim(17)).toBe(TRIM_MIN);
-        expect(snapTrim(30)).toBe(39);
-        expect(snapTrim(34)).toBe(39);
-        expect(snapTrim(720)).toBe(TRIM_TOP);
-        expect(snapTrim(5000)).toBe(TRIM_TOP);
-        // A rung fed back in is stable, so the slider walks the ladder one step
-        // at a time from the first one.
-        TRIM_MARKS.forEach((mark) =>
-            expect(snapTrim(mark.value)).toBe(mark.value),
-        );
+        // so the number on the slider is the number of frames the row holds.
+        expect(snapTrim(1, true)).toBe(TRIM_MIN);
+        expect(snapTrim(17, true)).toBe(TRIM_MIN);
+        expect(snapTrim(30, true)).toBe(39);
+        expect(snapTrim(34, true)).toBe(39);
+        expect(snapTrim(720, true)).toBe(TRIM_TOP);
+        expect(snapTrim(5000, true)).toBe(TRIM_TOP);
+        // A row that only conditions the model is cut to the rung below its
+        // ask, because that is all the node will keep of a longer clip.
+        expect(snapTrim(34, false)).toBe(22);
+        expect(snapTrim(39, false)).toBe(39);
+        expect(snapTrim(100, false)).toBe(90);
+        expect(snapTrim(720, false)).toBe(TRIM_TOP);
+        expect(snapTrim(5000, false)).toBe(TRIM_TOP);
+        // A rung fed back in is stable either way, so the slider walks the
+        // ladder one step at a time whichever toggle the row has on.
+        TRIM_MARKS.forEach((mark) => {
+            expect(snapTrim(mark.value, true)).toBe(mark.value);
+            expect(snapTrim(mark.value, false)).toBe(mark.value);
+        });
         expect(TRIM_MARKS[0]).toEqual({ value: TRIM_NONE });
         expect(TRIM_MARKS[1]).toEqual({ value: TRIM_MIN });
         expect(TRIM_MARKS.at(-1)).toEqual({ value: TRIM_TOP });
@@ -1084,13 +1149,22 @@ describe('UI hint helpers', () => {
             frozenStart: 119,
             frozenEnd: 174,
         });
+        // The same row without the latent toggle reports its own geometry: the
+        // frame it was asked for, and the shorter clip the conditioning node
+        // will keep. The hint reads one of the two, never a blend.
+        expect(anchorLayoutFor(7, 120, 48, undefined, false)).toEqual({
+            guideStart: 120,
+            guideEnd: 158,
+            frozenStart: 120,
+            frozenEnd: 158,
+        });
         // too short for anchors
         expect(anchorLayoutFor(0.2, 0, 17)).toBeNull();
     });
 });
 
 describe('keyframeHandler — shared fit chain and grid-snapped guides', () => {
-    it('video guide gets the 17m+5 fitted clip at the chunk-aligned frame', () => {
+    it('a video guide that only guides sits where asked, cut to its rung', () => {
         const api = makeApi();
         const images: TRefEntry[] = [
             { image: 'a.png', keyframe: true, keyframe_frame: 40 },
@@ -1104,15 +1178,21 @@ describe('keyframeHandler — shared fit chain and grid-snapped guides', () => {
 
         const guides = findNodes(api, 'MiniMaxH3AddGuide');
         expect(guides.length).toBe(2);
-        // Video guide: snapped to frame 51, fed by the shared fit chain.
+        // Video guide: the frame the row asked for, off a clip cut to 22 — the
+        // rung at or below the trim, which is all the node would keep of a
+        // longer batch anyway. Snapping this row to the anchor's grid and rung
+        // is what used to make a 34-frame trim freeze 39 frames of video.
         const videoGuide = guides.find((n) =>
             String(n.inputs.image).includes('expand') ||
             (Array.isArray(n.inputs.image) &&
                 String(n.inputs.image[0]).includes('expand')),
         );
         expect(videoGuide).toBeTruthy();
-        expect(videoGuide.inputs.frame_idx).toBe(51);
-        expect(findNodes(api, 'ImageExpandBatch+').length).toBe(1);
+        expect(videoGuide.inputs.frame_idx).toBe(48);
+        const grab = findNodes(api, 'ImageFromBatch').find(
+            (n) => n.inputs.length === 22,
+        );
+        expect(grab).toBeTruthy();
         // Image guide keeps its exact position and raw source.
         const imageGuide = guides.find(
             (n) => !Array.isArray(n.inputs.image) ||
@@ -1122,6 +1202,31 @@ describe('keyframeHandler — shared fit chain and grid-snapped guides', () => {
         expect(imageGuide.inputs.image).toEqual(['299', 0]);
         // No latent anchor requested: sampler latent untouched.
         expect(api['105:14'].inputs.latent_image).toEqual(['105:104', 1]);
+    });
+
+    it('a guide sharing its row with a latent anchor keeps the anchor grid', () => {
+        // The conditioning token and the frozen region have to be the same
+        // frames at the same place — that agreement is what stopped the flashes
+        // and the duplicated segment. So on such a row the guide moves on the
+        // anchor's grid and takes the anchor's rung, whatever the two would
+        // each have chosen alone.
+        const api = makeApi();
+        const videos: TRefEntry[] = [
+            {
+                video: 'd.mp4',
+                keyframe: true,
+                latent: true,
+                trim: 34,
+                keyframe_frame: 48,
+            },
+        ];
+
+        keyframeHandler(api, [], videos, [], control, { length: 5 });
+
+        expect(findNodes(api, 'MiniMaxH3AddGuide')[0].inputs.frame_idx).toBe(51);
+        expect(
+            findNodes(api, 'ImageFromBatch').some((n) => n.inputs.length === 39),
+        ).toBe(true);
     });
 
     it('renders guides that cover the whole clip when nothing is anchored', () => {

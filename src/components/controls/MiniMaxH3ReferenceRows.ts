@@ -1,6 +1,6 @@
 import { NodeRef, Workflow } from '../../api/graph';
 import { insertGraph, getFreeNodeId } from '../../api/utils';
-import { anchorFitFrames, FPS } from './MiniMaxH3LatentAnchor';
+import { anchorFitFrames, FPS, referenceFitFrames } from './MiniMaxH3LatentAnchor';
 
 /**
  * How a reference row is sized on its way into the conditioning node.
@@ -33,8 +33,8 @@ export type TReferenceImageRow = {
 export type TReferenceVideoRow = {
     video: string;
     no_audio: boolean;
-    /** Frames of the clip to keep (0 leaves it whole); the anchor fit length it
-     *  rounds to. */
+    /** Frames of the clip to keep (0 leaves it whole); the rung of the trim
+     *  ladder it rounds to — up for a latent anchor, down otherwise. */
     trim: number;
     /** Take the clip tail instead of its head. */
     last: boolean;
@@ -213,10 +213,19 @@ export const applyReferenceVideos = (
         const componentsNodeID = base + ':components';
         api[base + ':video'].inputs.file = row.video;
 
-        // Cut to the length the fit chain works on, not to the raw slider
-        // value: a fit chain that comes up short repeats frames to fill the
-        // gap, and those repeats get frozen along with everything else.
-        const trimFrames = row.trim > 0 ? anchorFitFrames(row.trim) : 0;
+        // Cut to the rung of the trim ladder the row's mechanism works from,
+        // not to the raw slider value: a fit chain that comes up short repeats
+        // frames to fill the gap, and those repeats get frozen along with
+        // everything else. Which rung that is depends on what the row feeds —
+        // the latent splice needs the length at or above the ask, while a row
+        // that only conditions the model is cut to the one below it, since the
+        // node drops the remainder of a longer clip without a word.
+        const trimFrames =
+            row.trim > 0
+                ? row.latent
+                    ? anchorFitFrames(row.trim)
+                    : referenceFitFrames(row.trim)
+                : 0;
 
         let frames: NodeRef = [base + ':switch', 0];
         if (trimFrames > 0) {
